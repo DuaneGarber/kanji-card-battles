@@ -147,7 +147,8 @@ function options(){const F=S.fight,cnt={},out=[];F.hand.forEach(c=>(cnt[c.p]??=[
     for(const[p]of r){const n=c[p]=(c[p]||0)+1;const x=cnt[p]&&cnt[p][n-1];if(!x){ok=false;break}ids.push(x.id)}
     if(ok)out.push({k,ids})}
   return out}
-function hint(){const F=S.fight;if(F.hints<1)return null;const o=options();if(!o.length)return null;F.hints--;
+/** skip = the kanji already hinted, so a new hint is always a different one */
+function hint(skip){const F=S.fight;if(F.hints<1)return null;const o=options().filter(x=>x.k!==skip);if(!o.length)return null;F.hints--;
   return o.find(x=>x.k===F.boss)||pick(o)}
 function endTurn(){const F=S.fight,e=F.foe;if(F.over||F.quiz)return;say('foeturn');
   if(e.burn){const b=e.burn;hurtFoe(b,'burn');e.burn=Math.floor(b/2);if(F.over)return}
