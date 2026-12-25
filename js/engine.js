@@ -1,7 +1,7 @@
 /* Game rules. No DOM in here: ui.js draws what these functions report, test/ plays them headless.
    Actions push plain events onto G.ev, and the UI animates them in order. */
 (function(root,DATA){
-const CHAPTERS=1;
+const CHAPTERS=3;
 const STARTER=['日','日','月','木','目','口','口','田','力','女','子','寺','宀','心','氵','毎'];
 const FAM={
   strike:{t:'+3 damage'},guard:{t:'+4 block'},flow:{t:'draw 1 card'},
@@ -47,20 +47,24 @@ const card=(p,o={})=>({id:S.nid++,p,...o});
 const route=c=>['fight','fight',...(CHAPTERS>1?['camp','elite']:['fight']),'boss'];
 
 function newRun(seed=(Math.random()*2**32)>>>0,avoid=[]){
-  S={v:1,seed,nid:1,hp:70,max:70,deck:[],stamps:[],ch:0,node:0,screen:'map',bosses:[],beaten:[],foes:[],forged:{},stats:{turns:0,fused:0,right:0,asked:0}};
+  S={v:2,seed,nid:1,hp:70,max:70,deck:[],stamps:[],ch:0,node:0,screen:'map',bosses:[],beaten:[],foes:[],forged:{},stats:{turns:0,fused:0,right:0,asked:0}};
   G.S=S;S.deck=STARTER.map(p=>card(p));
   const fresh=ALLB.filter(k=>!avoid.includes(k)),old=ALLB.filter(k=>avoid.includes(k));
   const order=[...shuffle(fresh),...shuffle(old)];
   S.bosses=order.slice(0,CHAPTERS).sort((a,b)=>K[a].s.length-K[b].s.length);
   S.foes=shuffle(Object.keys(FOES).filter(f=>!FOES[f].elite));S.elites=shuffle(Object.keys(FOES).filter(f=>FOES[f].elite));
   return S}
+/* The first published version had one chapter of four stops. Fit those saves to the longer run. */
+function upgrade(s){if(s.v>=2)return s;s.v=2;const more=ALLB.filter(k=>!s.bosses.includes(k));
+  while(s.bosses.length<CHAPTERS)s.bosses.push(more.splice(Math.floor(Math.random()*more.length),1)[0]);
+  if(s.node===3)s.node=4;return s}
 const nodeType=()=>route(S.ch)[S.node];
 const known=k=>K[k].l!=='boss'||S.beaten.includes(k)||(S.fight&&S.fight.boss===k);
 
 function startFight(){
-  const t=nodeType(),boss=t==='boss'?S.bosses[S.ch]:null,mul=[1,1.5,2.05][S.ch],am=[2,2.6,3.2][S.ch];
+  const t=nodeType(),boss=t==='boss'?S.bosses[S.ch]:null,mul=[1,1.22,1.42][S.ch],am=[2,2.2,2.45][S.ch];
   let id,f;
-  if(boss){id='boss';f={n:'Unread kanji',hp:[120,185,250][S.ch],m:BOSSMOVES[S.ch%3]}}
+  if(boss){id='boss';f={n:'Unread kanji',hp:[115,150,185][S.ch],m:BOSSMOVES[S.ch%3]}}
   else{id=t==='elite'?S.elites[S.ch%S.elites.length]:S.foes[(S.ch*2+S.node)%S.foes.length];f=FOES[id]}
   const hp=boss?f.hp:Math.round(f.hp*mul*(1+S.node*.06));
   const F=S.fight={boss,foe:{id,n:f.n,hp,max:hp,block:0,burn:0,weak:0,charge:false,am,m:f.m,i:0},
@@ -74,7 +78,11 @@ function drawOne(){const F=S.fight;if(!F.draw.length){if(!F.disc.length)return f
 const handSize=()=>7+(has('scroll')?1:0);
 function turnStart(){const F=S.fight;F.turn++;S.stats.turns++;if(F.turn>1)F.block=0;
   F.ink=3+(has('stick')&&F.turn<=2?1:0);F.rinse=has('pot')?2:1;F.first=true;F.blk=0;
-  while(F.hand.length<handSize()&&drawOne());say('turn',{n:F.turn})}
+  const kept=F.hand.length;while(F.hand.length<handSize()&&drawOne());if(F.hand.length>kept)helpHand(kept);say('turn',{n:F.turn})}
+/* If nothing in hand fuses, trade one card drawn this turn for one from the deck that does. */
+function helpHand(kept){const F=S.fight;if(options().length)return;
+  for(let h=F.hand.length-1;h>=kept;h--){const old=F.hand[h];if(old.b)continue;for(let i=F.draw.length-1;i>=0;i--){const c=F.draw[i];F.hand[h]=c;
+    if(c.p!=='blot'&&options().length){F.draw[i]=old;return}}F.hand[h]=old}}
 const intent=()=>{const e=S.fight.foe,[k,n]=e.m[e.i%e.m.length];
   if(k!=='a')return{k,n:k==='g'?Math.round(n*e.am):n};
   return{k,n:Math.max(1,Math.round(n*e.am*(e.charge?2:1)*(e.weak>0?.7:1)))}};
@@ -151,7 +159,7 @@ function endTurn(){const F=S.fight,e=F.foe;if(F.over||F.quiz)return;say('foeturn
   else{for(let i=0;i<it.n;i++)F.disc.push(card('blot'));say('blot',{n:it.n})}
   if(e.weak)e.weak--;e.i++;turnStart()}
 function win(){const F=S.fight;F.over='win';if(has('tea'))heal(6);say('win');
-  if(F.boss){S.beaten.push(F.boss);heal(Math.round(S.max*.4))}
+  if(F.boss){S.beaten.push(F.boss);S.max+=10;heal(Math.round(S.max*.5))}
   S.reward={cards:offer(),stamps:(F.boss&&S.ch<CHAPTERS-1)||F.foe.id in FOES&&FOES[F.foe.id].elite?shuffle(Object.keys(STAMPS).filter(s=>!has(s))).slice(0,3):null,boss:F.boss};
   S.screen=F.boss&&S.ch===CHAPTERS-1?'won':'reward'}
 /** kanji the deck could make if p were added */
@@ -167,6 +175,6 @@ function next(){if(S.reward&&(S.reward.cards||S.reward.stamps))return;S.reward=n
 function enter(){const t=nodeType();if(t==='camp')S.screen='camp';else if(t==='boss'&&S.screen!=='meet')S.screen='meet';else startFight()}
 function camp(what,id){if(what==='rest')heal(Math.round(S.max*.35));const i=S.deck.findIndex(c=>c.id===id);
   if(what==='sharpen'){if(i<0)return;S.deck[i].up=1}if(what==='erase'){if(i<0||S.deck.length<=10)return;S.deck.splice(i,1)}next()}
-Object.assign(G,{CHAPTERS,FAM,STAMPS,FOES,K,P,REC,ALLB,BONUS,key,newRun,load(s){S=G.S=s},route,nodeType,enter,startFight,intent,match,preview,fuse,guard,rinse,options,hint,endTurn,answer,closeQuiz,makeQuiz,unlocks,takeCard,takeStamp,camp,handSize,near});
+Object.assign(G,{CHAPTERS,FAM,STAMPS,FOES,K,P,REC,ALLB,BONUS,key,newRun,load(s){S=G.S=s&&upgrade(s)},route,nodeType,enter,startFight,intent,match,preview,fuse,guard,rinse,options,hint,endTurn,answer,closeQuiz,makeQuiz,unlocks,takeCard,takeStamp,camp,handSize,near});
 root.G=G;if(typeof module!=='undefined')module.exports=G;
 })(typeof window!=='undefined'?window:globalThis,typeof DATA!=='undefined'?DATA:require('./data.js'));

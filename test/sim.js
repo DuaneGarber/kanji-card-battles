@@ -21,4 +21,5 @@ for(let r=0;r<N;r++){const S=G.newRun(r*7919+1);let guard=0;
       if(F.over){fights++;(ft[id]??=[]).push(F.turn);if(F.over==='lose')died[id]=(died[id]||0)+1}}}
   if(S.screen==='won'){won++;hpEnd+=S.hp}}
 console.log('won',(won/N*100).toFixed(0)+'%','avg options',(opt/optn).toFixed(2),'none',(dead0/optn*100).toFixed(0)+'%','hp at win',(hpEnd/won).toFixed(0));
-for(const k in ft)console.log(k,'turns',(ft[k].reduce((a,b)=>a+b)/ft[k].length).toFixed(1),'deaths',died[k]||0,'/',ft[k].length);
+const sum={};for(const k in ft){const t=k.startsWith('BOSS')?k:(G.FOES[k.slice(0,-1)].elite?'elite':'fight')+k.slice(-1),x=sum[t]??=[0,0,0];x[0]+=ft[k].length;x[1]+=ft[k].reduce((a,b)=>a+b);x[2]+=died[k]||0}
+for(const k of Object.keys(sum).sort((a,b)=>a.slice(-1)-b.slice(-1)))console.log(' ',k,'turns',(sum[k][1]/sum[k][0]).toFixed(1),'lost',(sum[k][2]/sum[k][0]*100).toFixed(0)+'%');
