@@ -5,7 +5,13 @@ const {K,P,FAM,STAMPS}=G,calm=matchMedia('(prefers-reduced-motion:reduce)').matc
 const wait=ms=>new Promise(r=>setTimeout(r,calm?Math.min(ms,60):ms));
 const store={get(k,d){try{return JSON.parse(localStorage.getItem('brushfall.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('brushfall.'+k,JSON.stringify(v))}catch{}}};
 let sel=[],busy=false,last=null,altIx=0,seen=new Set(),tip=null; // tip: the hint on show, {k, ids, n parts marked}
+let recalled=false;
 let book=store.get('book',{forged:{},bosses:{},wins:0,runs:0});
+const LEVELS={n5:['N5','18 first kanji, like 時 and 見.'],n4:['N4','90 everyday kanji, like 海 and 開.'],n3:['N3','All 124 N3 kanji in the game.'],picks:['N3 picks','29 harder N3 kanji, like 港 and 飛.']};
+// players from before there was a choice were on the N3 picks
+const level=()=>LEVELS[store.get('level')]?store.get('level'):book.runs?'picks':null;
+/** the last answer about this boss was wrong, so it should come back */
+const due=k=>{const b=book.bosses[k];return!!b&&(b.miss??b.ok<b.n)};
 const S=()=>G.S,color=f=>`--c:var(--${f})`,live=t=>$('#live').textContent=t;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const save=()=>{store.set('run',S()&&!['won','lost'].includes(S().screen)?S():null);store.set('book',book)};
@@ -25,24 +31,39 @@ function fight(){const s=S(),F=s.fight;
   view.innerHTML=`<div class="fight"><div class="stage">${Art.scene(s.ch)}<div class="who me"><div class="chips" id="mechips"></div><div class="body" id="me">${Art.hero()}</div></div>
    <div class="who foe"><div id="intent"></div><div class="body ${F.boss?'enter':''}" id="foe">${Art.foe(F.foe.id,F.boss,s.ch,F.builds)}</div><div class="tag"><div class="bar"><b id="fhp"></b><span id="fhpt"></span></div><div class="chips" id="fchips"></div></div></div>
    <div class="name">${F.boss?`${F.boss} guards the gate`:F.foe.n}</div></div>
-   <div class="forge" id="forge"></div><div class="hand" id="hand"></div><div class="acts" id="acts"></div></div>`;seen=new Set();sync()}
+   <div id="coach" aria-live="polite"></div><div class="forge" id="forge"></div><div class="hand" id="hand"></div><div class="acts" id="acts"></div></div>`;seen=new Set();sync()}
 function sync(){const s=S(),F=s.fight;if(!F||!$('#forge'))return;const e=F.foe;
   $('#fhp').style.transform=`scaleX(${e.hp/e.max})`;$('#fhpt').textContent=`${e.hp} / ${e.max}`;$('#intent').innerHTML=F.over?'':intentHTML();
   $('#mechips').innerHTML=F.block?`<span class="chip g">${Art.fam('guard')}${F.block} block</span>`:'';
   $('#fchips').innerHTML=(e.block?`<span class="chip g">${e.block} block</span>`:'')+(e.burn?`<span class="chip f">${e.burn} burn</span>`:'')+(e.weak?`<span class="chip w">weak ${e.weak}</span>`:'');
   const hp=$('#top .hp');if(hp){hp.querySelector('b').style.transform=`scaleX(${s.hp/s.max})`;hp.querySelector('span').textContent=`${s.hp} / ${s.max}`}
   hand();forge()}
-function hand(){const F=S().fight;let n=0;sel=sel.filter(i=>F.hand.some(c=>c.id===i));if(tip&&!tip.ids.every(i=>F.hand.some(c=>c.id===i)))tip=null;
+/* The very first fight explains itself: one line at a time, about the thing the player can do right now. */
+const teaching=()=>{const s=S();return!book.taught&&book.runs<=1&&s.ch===0&&s.node===0&&s.screen==='fight'&&!s.fight.over};
+function coach(){const el=$('#coach');if(!el)return;if(!teaching()){el.innerHTML='';return}
+  const F=S().fight,m=G.match(sel),i=G.intent(),t=
+    !F.ink?'You are out of ink. Press End turn: the creature acts, then you get 3 more.'
+    :m.ok.length?'That is a real kanji. Press Fuse!'
+    :!F.made.length?(sel.length?'Good. Now tap the other marked card.':'Tap the marked cards. Together they make a kanji.')
+    :!G.options().length?(F.rinse?'Nothing fits together now. Tap cards you do not need, then Rinse to swap them for free.':i.k==='a'?'No pairs left. Tap one card and press Guard to block 5, or end your turn.':'No pairs left. End your turn to draw more cards.')
+    :F.turn===1?(i.k==='a'?`See the label? It will hit you for ${i.n}. Find another kanji, or tap one card and Guard.`:'See the label? That is what the creature does next. Find another kanji.')
+    :F.turn===2?'Colors add effects: red hits harder, blue blocks, green heals, orange burns.'
+    :'Stuck? Hint marks cards that fit together.';
+  if(el.dataset.t!==t){el.dataset.t=t;el.innerHTML=`<p>${t}</p>`}
+  $('[data-do=end]')?.classList.toggle('pulse',!F.ink)}
+/* the opening move is marked for free */
+function openingTip(){if(!teaching()||S().fight.made.length||tip)return;const easy=k=>['n5','n4','n3','boss'].indexOf(K[k].l),o=G.options().sort((a,b)=>easy(a.k)-easy(b.k)||a.ids.length-b.ids.length||K[a.k].s.length-K[b.k].s.length)[0];if(o)tip={...o,n:o.ids.length}}
+function hand(){const F=S().fight;let n=0;sel=sel.filter(i=>F.hand.some(c=>c.id===i));if(tip&&!tip.ids.every(i=>F.hand.some(c=>c.id===i)))tip=null;openingTip();
   const marked=tip?tip.ids.slice(0,tip.n):[],more=tip&&tip.n<tip.ids.length;
   $('#hand').innerHTML=F.hand.map(c=>{const isNew=!seen.has(c.id);seen.add(c.id);return cardHTML(c,'button',`${sel.includes(c.id)?'sel':''} ${marked.includes(c.id)?'tip':''} ${isNew?'new':''}`).replace('style="',`style="--n:${isNew?n++:0};`)}).join('');
   F.disc.concat(F.draw).forEach(c=>seen.delete(c.id));
-  $('#acts').innerHTML=`<button data-do="rinse" ${F.rinse&&sel.length?'':'disabled'}>Rinse<small>${F.rinse?(sel.length?'swap '+sel.length+', free':'pick cards'):'used'}</small></button>
+  $('#acts').innerHTML=`<button data-do="rinse" ${F.rinse&&sel.length?'':'disabled'}>Rinse<small>${F.rinse?(sel.length?'swap '+sel.length:'pick cards'):'used'}</small></button>
    <button data-do="guard" ${F.ink&&sel.length===1?'':'disabled'}>Guard<small>1 card, +5</small></button><button data-do="hint" ${F.hints||more?'':'disabled'}>Hint<small>${more?'show more':F.hints+' left'}</small></button><button class="go" data-do="end">End turn<small>${F.draw.length} in deck</small></button>`}
-function forge(){const F=S().fight,m=G.match(sel),k=m.ok[altIx%Math.max(1,m.ok.length)],f=$('#forge');let sheet='',txt='';
+function forge(){coach();const F=S().fight,m=G.match(sel),k=m.ok[altIx%Math.max(1,m.ok.length)],f=$('#forge');let sheet='',txt='';
   if(k){sheet=Art.kanji(k,{draw:true});txt=`<b>${k===F.boss?'The boss kanji!':'It fits.'}</b><div class="fxs">${effects(G.preview(k,sel))}</div>${m.ok.length>1?`<button data-do="alt" style="margin-top:4px;min-height:44px">Make ${m.ok[(altIx+1)%m.ok.length]} instead</button>`:''}`}
   else if(sel.length){const cs=sel.map(i=>F.hand.find(c=>c.id===i));sheet=`<div class="bits">${cs.map(c=>c.p==='blot'?'':Art.part(c.p)).join('')}</div>`;
     txt=m.later.length?`<b>That makes ${m.later[0]}.</b><small>You have not met it yet. It is waiting as a boss.</small>`:sel.length===1?`<b>${partName(cs[0].p)}</b><small>${cs[0].p==='blot'?'Rinse it away or guard with it.':'In a fusion: '+FAM[P[cs[0].p].f].t+(cs[0].up?', and +4 damage':'')}. Pick another part.</small>`:`<b>Not yet.</b><small>No kanji in this game uses exactly these parts.</small>`}
-  else if(tip){const w=K[tip.k].w[0],all=tip.n>=tip.ids.length;txt=(tip.k===F.boss?`<b>You can build ${tip.k} now!</b>`:`<b>You can make “${esc(K[tip.k].m[0])}”.</b>`)+`<small>${tip.k===F.boss?'':`${esc(w[0].replace(tip.k,'〇'))} (${esc(w[1])}). `}${all?'Tap the marked cards, then Fuse.':'One part is marked. Press Hint again to see the rest.'}</small>`}
+  else if(tip){const w=K[tip.k].w[0],all=tip.n>=tip.ids.length;txt=(tip.k===F.boss?`<b>You can build ${tip.k} now!</b>`:`<b>You can make “${esc(K[tip.k].m[0])}”.</b>`)+`<small>${tip.k===F.boss?'':`${esc(w[0].replace(tip.k,'〇'))} (${esc(w[1])}). `}${teaching()?'':all?'Tap the marked cards, then Fuse.':'One part is marked. Press Hint again to see the rest.'}</small>`}
   else if(last){sheet=Art.kanji(last);const w=K[last].w[0];txt=`<b>${esc(w[0])} <span style="font-weight:700">${esc(w[1])}</span></b><small>${last}: ${esc(K[last].m.join(', '))}. ${w[0]!==last?`${esc(w[0])} means ${esc(w[2])}.`:''}</small>`}
   else txt=F.boss?`<b>Build ${F.boss}.</b><small>Collect the blue cards. Only ${F.boss} can finish this boss.</small>`:`<b>Fuse parts into a kanji.</b><small>Tap two or more cards that belong together.</small>`;
   f.innerHTML=`<div class="sheet">${sheet}</div><div class="say">${txt}</div><div><button class="go fusebtn" data-do="fuse" ${k&&F.ink?'':'disabled'}>Fuse</button><div class="ink" role="img" aria-label="${F.ink} ink left">${[...Array(Math.max(3,F.ink))].map((_,i)=>`<i class="${i<F.ink?'on':''}"></i>`).join('')}</div></div>`}
@@ -81,7 +102,7 @@ async function play(){const ev=G.ev.splice(0);busy=true;const F=S().fight;
     case'turn':Sound.play('deal');sync();break;
     case'win':Sound.play('win');splat(foe,30);kick(foe,'dead');await wait(800);break;
     case'lose':Sound.play('lose');await wait(700);break}}
-  busy=false;save();
+  if(F.over)book.taught=1;busy=false;save();
   if(S().screen!=='fight')return render();
   sync();if(F.quiz)quiz()}
 
@@ -100,37 +121,42 @@ const bigIcon=f=>`<span class="bigicon" style="${color(f==='blot'?'plain':f)}">$
 const page=(h,c='')=>`<div class="page ${c}">${Art.scene(S()?S().ch:0)}${h}</div>`;
 const SC={
 title(){const run=store.get('run');view.innerHTML=page(`<div class="eq">${`<span class="t">${Art.part('氵')}</span>+<span class="t">${Art.part('毎')}</span>=<span class="t">${Art.kanji('海',{draw:true})}</span>`}</div><h1>Brushfall</h1><div class="poster">${Art.hero()}${Art.boss('港',0)}</div>
-  <div class="panel"><p>Play kanji parts, fuse them into real kanji, and fight your way to a boss you have to read.</p><div class="row">${run?'<button class="go" data-do="resume">Continue run</button>':''}<button class="${run?'':'go'}" data-do="new">New run</button><button data-do="how">How to play</button><button data-do="book">Kanji book</button></div></div>`,'title')},
+  <div class="panel"><p>Play kanji parts, fuse them into real kanji, and fight your way to a boss you have to read.</p><div class="row">${run?'<button class="go" data-do="resume">Continue run</button>':''}<button class="${run?'':'go'}" data-do="new">New run</button><button data-do="how">How to play</button><button data-do="book">Kanji book</button>${level()?`<button data-do="level">Bosses: ${LEVELS[level()][0]}</button>`:''}</div></div>`,'title')},
 map(){const s=S(),t=G.nodeType(),zone=['Red hills','Gold fields','Blue night'][s.ch],n={fight:'A fight ahead',elite:'A strong foe ahead',camp:'A quiet riverbank',boss:'The gate'}[t];
-  view.innerHTML=page(`<h2 class="sign">${n}<span class="zone">${zone}, chapter ${s.ch+1} of ${G.CHAPTERS}</span></h2>${Art.road(G.route(s.ch),s.node,s.bosses[s.ch])}<div class="panel tight"><p>${{fight:'Beat it to add a part to your deck.',elite:'Tougher than the rest. It carries a stamp with a lasting power.',camp:'Rest, sharpen a card, or erase one.',boss:'A kanji you have not learned yet guards the way out.'}[t]}</p>${s.stamps.length?`<div class="row">${s.stamps.map(x=>`<span class="chip stampchip">${Art.stampIcon(x)}${STAMPS[x].n}</span>`).join('')}</div>`:''}<button class="go" data-do="enter">${t==='camp'?'Stop here':t==='boss'?'Meet the boss':'Fight'}</button></div>`,'onroad')},
-meet(){const s=S(),k=s.bosses[s.ch],o=K[k];view.innerHTML=page(`<div class="panel"><h2>Your boss is ${jp(k)}</h2><div class="meet"><div class="big">${Art.kanji(k,{draw:true})}</div><dl><div><dt>Meaning</dt><dd>${esc(o.m.join(', '))}</dd></div><div><dt>Readings</dt><dd>${esc(readings(k))}</dd></div><div><dt>Parts</dt><dd>${o.r[0].map(x=>esc(P[x[0]].n)).join(' + ')}</dd></div></dl></div>${facts(k)}
-  <div class="row">${o.r[0].map(x=>`<div style="width:78px">${cardHTML({p:x[0],b:1,id:0},'div')}</div>`).join('')}</div>${o.note?`<p class="note">${esc(o.note)}</p>`:''}<p>These parts join your deck for this fight. Build ${k}, then answer from memory: you will not see this page again until it is over.</p><button class="go" data-do="enter">Start the fight</button></div>`)},
+  view.innerHTML=page(`<h2 class="sign">${n}<span class="zone">${zone}, chapter ${s.ch+1} of ${G.CHAPTERS}</span></h2>${Art.road(G.route(s.ch),s.node,s.bosses[s.ch])}<div class="panel tight"><p>${{fight:'Beat it to add a part to your deck.',elite:'Tougher than the rest. It carries a stamp with a lasting power.',camp:'Rest, sharpen a card, or erase one.',boss:due(s.bosses[s.ch])?`${s.bosses[s.ch]} is back. You missed a question about it before.`:'Build this kanji, then read it, to get past.'}[t]}</p>${s.stamps.length?`<div class="row">${s.stamps.map(x=>`<span class="chip stampchip">${Art.stampIcon(x)}${STAMPS[x].n}</span>`).join('')}</div>`:''}<button class="go" data-do="enter">${t==='camp'?'Stop here':t==='boss'?'Meet the boss':'Fight'}</button></div>`,'onroad')},
+meet(){const s=S(),k=s.bosses[s.ch],o=K[k],ps=G.recipe(k),met=book.bosses[k],hide=met&&!recalled;view.innerHTML=page(`<div class="panel"><h2>${due(k)?`${jp(k)} is back`:`Your boss is ${jp(k)}`}</h2>${hide?`<p>You have met ${k} before. Say its meaning and a reading, then check yourself.</p>`:''}<div class="meet"><div class="big">${Art.kanji(k,{draw:true})}</div>${hide?'<button class="go" data-do="recall">Check</button>':`<dl><div><dt>Meaning</dt><dd>${esc(o.m.join(', '))}</dd></div><div><dt>Readings</dt><dd>${esc(readings(k))}</dd></div><div><dt>Parts</dt><dd>${ps.map(x=>esc(P[x[0]].n)).join(' + ')}</dd></div></dl>`}</div>${hide?'':facts(k)}
+  <div class="row">${ps.map(x=>`<div style="width:78px">${cardHTML({p:x[0],b:1,id:0},'div')}</div>`).join('')}</div>${o.note?`<p class="note">${esc(o.note)}</p>`:''}<p>These parts join your deck for this fight. Build ${k}, then answer from memory: you will not see this page again until it is over.</p><button class="go" data-do="enter">Start the fight</button></div>`)},
 fight,
 reward(){const r=S().reward;if(r.stamps){view.innerHTML=page(`<div class="panel"><h2>${r.boss?`You learned ${jp(r.boss)}`:'Pick a stamp'}</h2><p>${r.boss?`${r.boss} now works in every fight this run. `:''}Choose one stamp to keep for the whole run.</p><div class="offers">${r.stamps.map(s=>`<button class="offer" data-stamp="${s}">${Art.stampIcon(s)}<b>${STAMPS[s].n}</b><small>${STAMPS[s].t}</small></button>`).join('')}</div></div>`);return}
   view.innerHTML=page(`<div class="panel"><h2>Add a part to your deck</h2><div class="offers">${r.cards.map(p=>{const u=G.unlocks(p),f=P[p].f;return`<button class="offer" data-take="${p}" style="${color(f)}"><span class="pic">${Art.part(p)}</span><b>${partName(p)}</b><span class="fam">${f==='plain'?'':Art.fam(f)}${FAM[f].t}</span>${u.fresh.length?`<small>New with your deck</small><span class="mk">${u.fresh.slice(0,5).map(k=>Art.kanji(k)).join("")}</span>`:`<small>More chances for</small><span class="mk">${u.all.slice(0,4).map(k=>Art.kanji(k)).join("")}</span>`}</button>`}).join('')}</div><button data-do="skip">Skip and heal 6</button></div>`)},
 camp(){view.innerHTML=page(`<div style="width:min(40vw,180px)">${Art.hero()}</div><div class="panel"><h2>A quiet riverbank</h2><div class="offers"><button class="offer" data-do="rest">${bigIcon('life')}<b>Rest</b><small>Heal ${Math.round(S().max*.35)} health.</small></button><button class="offer" data-do="sharpen">${bigIcon('strike')}<b>Sharpen</b><small>One card deals 4 more damage in every fusion.</small></button><button class="offer" data-do="erase">${bigIcon('blot')}<b>Erase</b><small>Remove one card so the others come up more.</small></button></div></div>`)},
 won(){end(true)},lost(){end(false)}};
 function end(ok){const s=S(),l=Object.keys(s.forged),k=s.beaten.at(-1)||s.bosses[s.ch];
-  view.innerHTML=page(`<div style="width:min(44vw,200px)">${ok?Art.hero():Art.foe(s.fight.foe.id,s.fight.boss,s.ch,0)}</div><div class="panel"><h2>${ok?'You cleared the run':'The ink got you'}</h2>${ok?`<p>You built and read ${s.beaten.map(b=>`<b>${b}</b>`).join(', ')}.</p>${facts(k)}`:`<p>You made it to chapter ${s.ch+1}. ${s.fight.boss?`${s.fight.boss} is ${esc(K[s.fight.boss].m[0])}, as in ${esc(K[s.fight.boss].w[0][0])} ${esc(K[s.fight.boss].w[0][1])}.`:''}</p>`}
+  view.innerHTML=page(`<div style="width:min(44vw,200px)">${ok?Art.hero():Art.foe(s.fight.foe.id,s.fight.boss,s.ch,0)}</div><div class="panel"><h2>${ok?'You cleared the run':'The ink got you'}</h2>${ok?`<p>You beat ${s.beaten.map(b=>`<b>${b}</b>`).join(', ')}.${s.beaten.some(due)?` ${s.beaten.filter(due).join(' and ')} will be back, because you missed a question.`:''}</p>${facts(k)}`:`<p>You made it to chapter ${s.ch+1}. ${s.fight.boss?`${s.fight.boss} is ${esc(K[s.fight.boss].m[0])}, as in ${esc(K[s.fight.boss].w[0][0])} ${esc(K[s.fight.boss].w[0][1])}.`:''}</p>`}
   <p>${s.stats.fused} fusions, ${l.length} different kanji, ${s.stats.right} of ${s.stats.asked} boss questions right.</p><div class="kgrid">${l.map(kline).join('')}</div><div class="row"><button class="go" data-do="new">New run</button><button data-do="title">Title screen</button></div></div>`)}
 const wordOf=k=>{const w=K[k].w[0];return w[0]===k?esc(w[1]):`${esc(w[0])} ${esc(w[1])}`};
 const kline=k=>`<div><b>${k}</b>${wordOf(k)}<br>${esc(K[k].m[0])}</div>`;
 function render(){layer.innerHTML='';const s=S();app.dataset.ch=s?s.ch%3:0;top();if(!s)SC.title();else SC[s.screen]();view.scrollTop=0;if(s&&s.screen==='fight'&&s.fight.quiz)quiz()}
 const modal=h=>{layer.innerHTML=`<div class="panel" role="dialog">${h}<button class="go" data-do="close">Close</button></div>`;layer.scrollTop=0;layer.querySelector('.go').focus({preventScroll:true})};
+function chooser(h,p,start){modal(`<h2>${h}</h2><p>${p}</p><div class="offers lv">${Object.entries(LEVELS).map(([k,[n,t]])=>`<button class="offer ${k===level()?'on':''}" data-level="${k}"><b>${n}</b><small>${t}</small></button>`).join('')}</div>`);layer.dataset.start=start?1:''}
 function pickCard(what){modal(`<h2>${what==='sharpen'?'Sharpen which card?':'Erase which card?'}</h2><div class="grid">${S().deck.filter(c=>what==='erase'||!c.up).map(c=>cardHTML(c)).join('')}</div>`);layer.dataset.pick=what}
 
 const DO={
 new(){if(store.get('run')&&!layer.dataset.sure&&!S()){layer.dataset.sure=1;modal('<h2>Start over?</h2><p>Your current run will be lost.</p><button data-do="new">Start a new run</button>');return}
-  delete layer.dataset.sure;last=null;sel=[];const seenB=Object.keys(book.bosses).filter(k=>book.bosses[k].beat);G.newRun(undefined,seenB);G.ev.length=0;book.runs++;save();render();if(book.runs===1)DO.how()},
+  delete layer.dataset.sure;if(!level()){chooser('What are you studying?','Your bosses will be kanji from this level. You can change it on the title screen.',true);return}
+  last=null;sel=[];tip=null;recalled=false;const met=Object.keys(book.bosses),lv=level();G.newRun(undefined,met.filter(k=>book.bosses[k].beat),lv,met.filter(due));G.ev.length=0;book.runs++;save();render()},
+level(){chooser('Which kanji guard your runs?','Pick what you are studying. It changes the bosses of your next run.')},
 resume(){G.load(store.get('run'));last=null;tip=null;render()},title(){G.load(null);render()},
-enter(){last=null;sel=[];tip=null;G.enter();G.ev.length=0;save();Sound.play('deal');render()},
-how(){modal(`<h2>How to play</h2><ol class="how"><li>Tap parts in your hand. When they make a real kanji it appears on the sheet. Press Fuse to attack.</li><li>Each turn you have 3 ink. A fusion or a guard costs 1. Bigger kanji hit harder.</li><li>Colored parts add an effect: red hits harder, blue blocks, green heals, orange burns, purple weakens, teal draws a card.</li><li>Cards you keep stay in your hand. Rinse swaps cards you cannot use, once a turn, for free.</li><li>A boss is a kanji you have not learned. Only building it can finish the fight, and answering its question adds ${G.BONUS} damage.</li></ol>`)},
+recall(){recalled=true;render()},
+enter(){recalled=false;last=null;sel=[];tip=null;G.enter();G.ev.length=0;save();Sound.play('deal');render()},
+how(){modal(`<h2>How to play</h2><ol class="how"><li>Tap parts in your hand. When they make a real kanji it appears on the sheet. Press Fuse to attack.</li><li>Each turn you have 3 ink. A fusion or a guard costs 1. Bigger kanji hit harder.</li><li>Colored parts add an effect: red hits harder, blue blocks, green heals, orange burns, purple weakens, teal draws a card.</li><li>Cards you keep stay in your hand. Rinse swaps cards you cannot use, once a turn, for free.</li><li>Each chapter ends with a boss kanji. Only building it can finish the fight, and answering its question adds ${G.BONUS} damage. Bosses you answer wrong come back in a later run.</li></ol>`)},
 menu(){modal(`<h2>Menu</h2><div class="row"><button data-do="how">How to play</button><button data-do="book">Kanji book</button><button data-do="sound">Sound: ${Sound.on?'on':'off'}</button><button data-do="credits">Sources</button><button data-do="title">Save and leave</button></div>`)},
 sound(){Sound.toggle();store.set('sound',Sound.on);Sound.play('fuse');DO.menu();layer.querySelector('[data-do=sound]').focus()},
 credits(){modal(`<h2>Sources</h2><p class="note">Stroke drawings and part groups: <a href="https://kanjivg.tagaini.net">KanjiVG</a>, Ulrich Apel, CC BY-SA 3.0. Structure check: <a href="https://github.com/cjkvi/cjkvi-ids">cjkvi-ids</a>, from the CHISE project. Readings, meanings and words: <a href="https://www.edrdg.org">KANJIDIC2 and JMdict</a>, EDRDG, CC BY-SA. Creatures and code were made for this game.</p>`)},
 deck(){modal(`<h2>Your deck</h2><div class="grid">${[...S().deck].sort((a,b)=>P[a.p].f<P[b.p].f?-1:1).map(c=>cardHTML(c,'div')).join('')}</div>${S().stamps.map(x=>`<p><b>${STAMPS[x].n}.</b> ${STAMPS[x].t}</p>`).join('')}`)},
-book(){const l=Object.keys(book.forged),b=G.ALLB.filter(k=>book.bosses[k]);modal(`<h2>Kanji book</h2><p>${b.filter(k=>book.bosses[k].beat).length} of ${G.ALLB.length} bosses beaten. ${l.filter(k=>K[k]&&K[k].l!=='boss').length} of ${Object.keys(K).length-G.ALLB.length} known kanji fused.</p>${b.length?`<h3>Bosses</h3><div class="kgrid">${b.map(k=>`<div><b>${k}</b>${wordOf(k)}<br>${esc(K[k].m[0])}<br>${book.bosses[k].beat?'Beaten':'Met'}, ${book.bosses[k].ok}/${book.bosses[k].n} answers</div>`).join('')}</div>`:''}${l.length?`<h3>Fused</h3><div class="kgrid">${l.filter(k=>K[k]).map(kline).join('')}</div>`:''}`)},
-close(){delete layer.dataset.pick;delete layer.dataset.sure;layer.innerHTML=''},
+book(){const l=Object.keys(book.forged).filter(k=>K[k]),b=Object.keys(book.bosses).filter(k=>K[k]).sort((x,y)=>due(y)-due(x)),lv=level()||'picks',pool=G.POOLS[lv],back=b.filter(due);
+  modal(`<h2>Kanji book</h2><p>${pool.filter(k=>book.bosses[k]?.beat).length} of ${pool.length} ${LEVELS[lv][0]} bosses beaten. ${l.length} of ${Object.keys(K).length} kanji fused.</p>${back.length?`<p>Coming back in a later run: ${back.map(k=>`<b>${k}</b>`).join(' ')}</p>`:''}${b.length?`<h3>Bosses</h3><div class="kgrid">${b.map(k=>`<div class="${due(k)?'due':''}"><b>${k}</b>${wordOf(k)}<br>${esc(K[k].m[0])}<br>${book.bosses[k].beat?'Beaten':'Met'}, ${book.bosses[k].ok}/${book.bosses[k].n} answers</div>`).join('')}</div>`:''}${l.length?`<h3>Fused</h3><div class="kgrid">${l.map(kline).join('')}</div>`:''}`)},
+close(){delete layer.dataset.pick;delete layer.dataset.start;delete layer.dataset.sure;layer.innerHTML=''},
 fuse(){const m=G.match(sel),k=m.ok[altIx%Math.max(1,m.ok.length)];if(k&&G.fuse([...sel],k))play()},
 alt(){altIx++;forge()},
 rinse(){if(G.rinse([...sel])){sel=[];play()}},guard(){if(sel.length===1&&G.guard(sel[0])){sel=[];play()}},
@@ -142,7 +168,8 @@ end(){G.endTurn();play()},
 closequiz(){layer.innerHTML='';const b=S().fight.boss;last=b;G.closeQuiz();if(S().screen!=='fight')(book.bosses[b]).beat=1;$('#foe').innerHTML=Art.boss(b,S().ch,S().fight.builds);play()},
 skip(){G.takeCard(null);G.ev.length=0;save();render()},rest(){G.camp('rest');G.ev.length=0;save();render()},sharpen(){pickCard('sharpen')},erase(){pickCard('erase')}};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||busy)return;const d=b.dataset;
-  if(d.ans!==undefined){const z=S().fight.quiz,ok=G.answer(+d.ans),r=book.bosses[z.k]??={ok:0,n:0};r.n++;if(ok)r.ok++;Sound.play(ok?'right':'wrong');G.ev.length=0;save();quiz();return}
+  if(d.ans!==undefined){const z=S().fight.quiz,ok=G.answer(+d.ans),r=book.bosses[z.k]??={ok:0,n:0};r.n++;r.miss=!ok;if(ok)r.ok++;Sound.play(ok?'right':'wrong');G.ev.length=0;save();quiz();return}
+  if(d.level){store.set('level',d.level);Sound.play('pick');const go=layer.dataset.start;layer.innerHTML='';delete layer.dataset.start;if(go)DO.new();else render();return}
   if(d.take){G.takeCard(d.take);Sound.play('pick');G.ev.length=0;save();render();return}
   if(d.stamp){G.takeStamp(d.stamp);Sound.play('pick');save();render();return}
   if(d.do){DO[d.do]();return}

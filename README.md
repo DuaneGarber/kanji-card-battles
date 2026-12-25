@@ -20,9 +20,13 @@ only name a piece differently. 飛 has no official parts, so its cards are strok
 | --- | --- |
 | `python3 tools/build_data.py -v` | Rebuild `js/data.js` and print every recipe |
 | `node test/check.js` | Recheck the finished data file against the sources |
-| `node test/sim.js 300 0.6` | A bot plays 300 runs, to check balance |
+| `node test/sim.js 300 0.6 n4` | A bot plays 300 runs with N4 bosses, to check balance |
 
-To change your boss pool or known kanji, edit `sources/levels.json` (and `sources/bosses.json`, `sources/words.txt`).
+Bosses come from the set picked on the title screen: N5 (18 kanji), N4 (90), N3 (124) or N3 picks, a hand-made set of 29.
+A boss whose question you miss comes back in a later run. Quiz answers that are too close in meaning are kept apart by
+`NEAR` and `ALIKE` in `js/engine.js`, and `test/check.js` checks every set's questions.
+
+To change the picks or the known kanji, edit `sources/levels.json` (and `sources/bosses.json`, `sources/words.txt`, `sources/words2.txt`).
 New kanji also need fresh source slices: see `tools/vendor_sources.py`.
 
 ## Sources and licenses

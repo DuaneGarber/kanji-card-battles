@@ -32,7 +32,17 @@ const FOES={
 const BOSSMOVES=[[['a',8],['b',1],['a',11],['c',0],['a',8]],[['a',9],['g',12],['c',0],['a',8],['b',1]],[['b',1],['a',12],['a',8],['g',10],['a',12]]];
 // boss answers that are too close in meaning to appear as wrong choices for each other
 const NEAR=['限規','告警','資富','落失','件類','打殺','打争','殺争','観想','守警','追係','単完','込容','込増','職係','与資','増富','限完','警規','落殺','害殺','害失','害打','件職','込御'];
+// The same idea for the bosses of the N5, N4 and N3 sets: kanji in one line share or nearly share a meaning.
+const ALIKE=`時分間度頃 見観映現 後先次昨去終最前 昨近早 間空台場地所野園町側席座 話語談伝告聞答問 学教研勉験試理 字記紙題語 名 男夫兄彼者員私坊他 天空晴 休安和 会集合組連付和訪談 作仕動労役法化 社院会 代化更転回換 開始 運動転走通進登退去渡経訪飛追達 物品具質体件 体足頭指命身 明晴映青 朝昼晩暗早 理法式計意思想規因定 法規権政 海洋港渡 正真信確定公可 売買貸取払得富利資 持取得付有 院室駅社園 英漢和 台座席場 強権能警力 勤労勉苦痛疲困敗険害失死 題問談件 住室町 親祖兄妹 思想意夢情好感信 味果飯酒飲 急早忙走 死殺去失 質格性位等品 合和相会組連 合服 続次連列 選取決定 記字紙例 放投失 数多百四 位格等列度級 加付増込多 治政役公権守 美好福 活命 福利富 福命運 彼他相 支助賛供持守 種類他 配供伝渡 達得登着 完全 開 単完 可能 花草 運持 通経渡 用 特単 広遠 強勉 転回 安利 反争 登進 例式 退去終 忘失去 答合 告談 与供配 増加 住居 台席 待留 夢想 時代 強数確 性男夫 賛可正 絵映 記話語談 理組列 次位 苦試験 分支 後側 古祖兄 古去昨 新更 最多 全多 等合相 果達 暗黒 待支 読学研 貸供 権正 完終果達 係連員者 職労仕役作 守助 限定終最 込多集 容体 争敗 落敗 増進登 富多 想夢`.split(' ');
 const K=DATA.kanji,P=DATA.parts,ALLB=Object.keys(K).filter(k=>K[k].l==='boss');
+/* Which kanji can be bosses. "picks" is the hand-made set: those 29 stay locked until beaten. In the other sets
+   only the run's own three bosses are locked. */
+const of=(...l)=>Object.keys(K).filter(k=>l.includes(K[k].l)&&!'坊頃'.includes(k));
+const POOLS={n5:of('n5'),n4:of('n4'),n3:of('n3','boss'),picks:ALLB};
+const poolId=()=>S.pool||'picks',QUIZ={n5:[...POOLS.n5,...POOLS.n4],n4:POOLS.n4,n3:POOLS.n3,picks:ALLB};
+const locked=k=>!S.beaten.includes(k)&&(poolId()==='picks'?K[k].l==='boss':S.bosses.includes(k));
+/** the parts a boss is built from: its most recognisable pieces */
+const recipe=k=>K[k].l==='boss'?K[k].r[0]:K[k].r.reduce((a,b)=>b.length<a.length?b:a);
 const key=a=>[...a].sort().join('+');
 const REC={};for(const k in K)for(const r of K[k].r)(REC[key(r.map(x=>x[0]))]??=[]).push(k);
 const GLYPH=c=>c;
@@ -46,11 +56,12 @@ const has=s=>S.stamps.includes(s);
 const card=(p,o={})=>({id:S.nid++,p,...o});
 const route=c=>['fight','fight',...(CHAPTERS>1?['camp','elite']:['fight']),'boss'];
 
-function newRun(seed=(Math.random()*2**32)>>>0,avoid=[]){
-  S={v:2,seed,nid:1,hp:70,max:70,deck:[],stamps:[],ch:0,node:0,screen:'map',bosses:[],beaten:[],foes:[],forged:{},stats:{turns:0,fused:0,right:0,asked:0}};
+/** avoid: bosses already beaten, used last. due: bosses whose question was missed, up to two return first. */
+function newRun(seed=(Math.random()*2**32)>>>0,avoid=[],pool='picks',due=[]){
+  S={v:2,pool,seed,nid:1,hp:70,max:70,deck:[],stamps:[],ch:0,node:0,screen:'map',bosses:[],beaten:[],foes:[],forged:{},stats:{turns:0,fused:0,right:0,asked:0}};
   G.S=S;S.deck=STARTER.map(p=>card(p));
-  const fresh=ALLB.filter(k=>!avoid.includes(k)),old=ALLB.filter(k=>avoid.includes(k));
-  const order=[...shuffle(fresh),...shuffle(old)];
+  const all=POOLS[pool],back=shuffle(all.filter(k=>due.includes(k))).slice(0,2),rest=all.filter(k=>!back.includes(k)),fresh=rest.filter(k=>!avoid.includes(k)),old=rest.filter(k=>avoid.includes(k));
+  const order=[...back,...shuffle(fresh),...shuffle(old)];
   S.bosses=order.slice(0,CHAPTERS).sort((a,b)=>K[a].s.length-K[b].s.length);
   S.foes=shuffle(Object.keys(FOES).filter(f=>!FOES[f].elite));S.elites=shuffle(Object.keys(FOES).filter(f=>FOES[f].elite));
   return S}
@@ -59,7 +70,7 @@ function upgrade(s){if(s.v>=2)return s;s.v=2;const more=ALLB.filter(k=>!s.bosses
   while(s.bosses.length<CHAPTERS)s.bosses.push(more.splice(Math.floor(Math.random()*more.length),1)[0]);
   if(s.node===3)s.node=4;return s}
 const nodeType=()=>route(S.ch)[S.node];
-const known=k=>K[k].l!=='boss'||S.beaten.includes(k)||(S.fight&&S.fight.boss===k);
+const known=k=>!locked(k)||!!(S.fight&&S.fight.boss===k);
 
 function startFight(){
   const t=nodeType(),boss=t==='boss'?S.bosses[S.ch]:null,mul=[1,1.22,1.42][S.ch],am=[2,2.2,2.45][S.ch];
@@ -70,7 +81,7 @@ function startFight(){
   const F=S.fight={boss,foe:{id,n:f.n,hp,max:hp,block:0,burn:0,weak:0,charge:false,am,m:f.m,i:0},
     draw:shuffle(S.deck.map(c=>({...c}))),hand:[],disc:[],block:has('weight')?10:0,ink:3,rinse:0,turn:0,first:true,made:[],hints:3,builds:0,quiz:null,asked:[],over:null};
   if(boss){ // the boss's own parts join the deck for this fight, never all buried at the bottom
-    const ps=K[boss].r[0].map(x=>card(x[0],{b:1}));
+    const ps=recipe(boss).map(x=>card(x[0],{b:1}));
     for(const c of ps)F.draw.splice(F.draw.length-ri(Math.min(13,F.draw.length)),0,c)}
   S.screen='fight';turnStart();return F}
 function drawOne(){const F=S.fight;if(!F.draw.length){if(!F.disc.length)return false;F.draw=shuffle(F.disc);F.disc=[];say('shuffle')}
@@ -114,23 +125,28 @@ function fuse(ids,k){const F=S.fight;if(F.over||F.quiz||F.ink<1||!match(ids).ok.
 function heal(n){const h=Math.min(n,S.max-S.hp);S.hp+=h;if(h)say('heal',{n:h})}
 const hira=s=>s.replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
 const allRead=k=>[...K[k].on,...K[k].kun].map(r=>hira(r).replace(/-/g,'').split('.')[0]);
-const near=(a,b)=>NEAR.some(n=>n.includes(a)&&n.includes(b));
-const wset=l=>new Set(l.join(' ').toLowerCase().split(/[^a-z]+/).filter(w=>w.length>2));
+const near=(a,b)=>NEAR.some(n=>n.includes(a)&&n.includes(b))||ALIKE.some(n=>n.includes(a)&&n.includes(b));
+// first five letters, so begin and beginning count as the same word
+const wset=l=>new Set(l.join(' ').toLowerCase().split(/[^a-z]+/).filter(w=>w.length>2&&!['the','for','and'].includes(w)).map(w=>w.slice(0,5)));
 const STEMS=['まも','うしな','お','あらそ','かぎ','う','ふ','つ','と','ころ','あた','こ','さが','たの','はこ','なお','なら','のこ','かよ','ひろ','むか','まな','おく','かえ','くら'];
+// readings of every word that is one kanji plus the same ending: ENDS['む'] = よむ, のむ, ...
+const ENDS={};for(const k in K)for(const w of K[k].w){const m=w[0].match(/^.([ぁ-ん]*)$/);if(m&&w[1].endsWith(m[1])&&(m[1]||K[k].kun.some(r=>r.replace('.','')===w[1])))(ENDS[m[1]]??=[]).push(w[1])}
 /** kinds: on-yomi, kun-yomi inside a real word, meaning. Rotates so a boss tests all it can. */
 function makeQuiz(k){const o=K[k],kunw=o.w.find(w=>{const m=w[0].match(/^(.)([ぁ-ん]+)$/);return m&&m[1]===k&&w[1].endsWith(m[2])});
   const solo=o.w.find(w=>w[0]===k&&o.kun.some(r=>r.replace('.','')===w[1]));
-  const kinds=[...(o.on.length?['on']:[]),'mean',...(kunw||solo?['kun']:[])],F=S.fight;
+  const Q=QUIZ[poolId()],kinds=[...(o.on.length&&!'払'.includes(k)?['on']:[]),'mean',...(kunw||solo?['kun']:[])],F=S.fight;
   const left=kinds.filter(x=>!F.asked.includes(x)),kind=pick(left.length?left:kinds);
   if(!left.length)F.asked=[];F.asked.push(kind);
   let q,a,w=[];
   if(kind==='mean'){q=`What does ${k} mean?`;a=o.m.join(', ');const mine=wset([...o.allm,...o.w.map(x=>x[2])]);
-    w=shuffle(ALLB.filter(x=>x!==k&&!near(x,k)&&![...wset(K[x].m)].some(z=>mine.has(z)))).slice(0,3).map(x=>K[x].m.join(', '))}
+    w=shuffle(Q.filter(x=>x!==k&&!near(x,k)&&![...wset(K[x].m)].some(z=>mine.has(z)))).slice(0,3).map(x=>K[x].m.join(', '))}
   else if(kind==='on'){q=`Which is an on-reading of ${k}?`;a=o.on[0];const mine=allRead(k),seen=new Set();
-    w=shuffle(ALLB.flatMap(x=>K[x].on)).filter(r=>r!=='ダース'&&!mine.includes(hira(r))&&!seen.has(r)&&seen.add(r)).slice(0,3)}
-  else{const t=kunw||solo,ok=t[0].slice(1),stem=t[1].slice(0,t[1].length-ok.length),bad=allRead(k);q=`How do you read ${t[0]}?`;a=t[1];
-    w=ok?shuffle(STEMS.filter(s=>s!==stem&&!bad.includes(s))).sort((x,y)=>Math.abs(x.length-stem.length)-Math.abs(y.length-stem.length)).slice(0,3).map(s=>s+ok)
-      :shuffle(['そら','かわ','いけ','はし','まど','ゆき','にわ','もり'].filter(s=>!bad.includes(s))).slice(0,3)}
+    w=shuffle(Q.map(x=>K[x].on[0]).filter(Boolean)).filter(r=>r!=='ダース'&&!mine.includes(hira(r))&&!seen.has(r)&&seen.add(r)).slice(0,3)}
+  else{const t=kunw||solo,ok=t[0].slice(1),stem=t[1].slice(0,t[1].length-ok.length),bad=[...allRead(k),...(t[3]||[]).map(r=>r.slice(0,r.length-ok.length))];q=`How do you read ${t[0]}?`;a=t[1];
+    // wrong choices are real words with the same ending; made-up ones only fill the gaps
+    const real=shuffle(ENDS[ok].filter(r=>r!==a&&!bad.includes(r.slice(0,r.length-ok.length)))).sort((x,y)=>(Math.abs(x.length-a.length)>1)-(Math.abs(y.length-a.length)>1));
+    const made=shuffle(STEMS.filter(s=>s!==stem&&!bad.includes(s))).sort((x,y)=>Math.abs(x.length-stem.length)-Math.abs(y.length-stem.length)).map(s=>s+ok);
+    w=[...new Set([...real,...(ok?made:[])])].slice(0,3)}
   const opts=shuffle([a,...w]);return{k,kind,q,opts,a:opts.indexOf(a),dmg:0,pick:null}}
 function answer(i){const F=S.fight,z=F.quiz;if(!z||z.pick!==null)return;z.pick=i;const ok=i===z.a;S.stats.asked++;if(ok)S.stats.right++;
   say('answer',{ok,k:z.k,kind:z.kind});return ok}
@@ -166,9 +182,9 @@ function win(){const F=S.fight;F.over='win';if(has('tea'))heal(6);say('win');
 /** kanji the deck could make if p were added */
 function unlocks(p,deck=S.deck){const c={};deck.forEach(x=>c[x.p]=(c[x.p]||0)+1);
   const can=(k,c)=>K[k].r.some(r=>{const n={};return r.every(([q])=>(n[q]=(n[q]||0)+1)<=(c[q]||0))});
-  const d={...c,[p]:(c[p]||0)+1};const uses=(P[p].k||[]).filter(k=>(K[k].l!=='boss'||S.beaten.includes(k))&&can(k,d));
+  const d={...c,[p]:(c[p]||0)+1};const uses=(P[p].k||[]).filter(k=>!locked(k)&&can(k,d));
   return{fresh:uses.filter(k=>!can(k,c)),all:uses}}
-function offer(){const pool=Object.keys(P).filter(p=>P[p].k.some(k=>K[k].l!=='boss'||S.beaten.includes(k)));const w=pool.map(p=>{const u=unlocks(p);return[p,u.fresh.length*3+u.all.length*(u.fresh.length?1:.4)]}).filter(x=>x[1]>0);
+function offer(){const pool=Object.keys(P).filter(p=>P[p].k.some(k=>!locked(k)));const w=pool.map(p=>{const u=unlocks(p);return[p,u.fresh.length*3+u.all.length*(u.fresh.length?1:.4)]}).filter(x=>x[1]>0);
   const out=[];while(out.length<3&&w.length){let t=rnd()*w.reduce((a,x)=>a+Math.min(x[1],12),0),i=0;while(i<w.length-1&&(t-=Math.min(w[i][1],12))>0)i++;out.push(w.splice(i,1)[0][0])}return out}
 function takeCard(p){if(p){S.deck.push(card(p))}else heal(6);S.reward.cards=null;next()}
 function takeStamp(s){S.stamps.push(s);S.reward.stamps=null;next()}
@@ -176,6 +192,6 @@ function next(){if(S.reward&&(S.reward.cards||S.reward.stamps))return;S.reward=n
 function enter(){const t=nodeType();if(t==='camp')S.screen='camp';else if(t==='boss'&&S.screen!=='meet')S.screen='meet';else startFight()}
 function camp(what,id){if(what==='rest')heal(Math.round(S.max*.35));const i=S.deck.findIndex(c=>c.id===id);
   if(what==='sharpen'){if(i<0)return;S.deck[i].up=1}if(what==='erase'){if(i<0||S.deck.length<=10)return;S.deck.splice(i,1)}next()}
-Object.assign(G,{CHAPTERS,FAM,STAMPS,FOES,K,P,REC,ALLB,BONUS,key,newRun,load(s){S=G.S=s&&upgrade(s)},route,nodeType,enter,startFight,intent,match,preview,fuse,guard,rinse,options,hint,endTurn,answer,closeQuiz,makeQuiz,unlocks,takeCard,takeStamp,camp,handSize,near});
+Object.assign(G,{POOLS,poolId,recipe,CHAPTERS,FAM,STAMPS,FOES,K,P,REC,ALLB,BONUS,key,newRun,load(s){S=G.S=s&&upgrade(s)},route,nodeType,enter,startFight,intent,match,preview,fuse,guard,rinse,options,hint,endTurn,answer,closeQuiz,makeQuiz,unlocks,takeCard,takeStamp,camp,handSize,near});
 root.G=G;if(typeof module!=='undefined')module.exports=G;
 })(typeof window!=='undefined'?window:globalThis,typeof DATA!=='undefined'?DATA:require('./data.js'));

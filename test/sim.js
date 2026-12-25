@@ -1,15 +1,15 @@
 // A bot plays full runs. node test/sim.js [runs] [skill 0..1]
 const G=require('../js/engine.js');
-const N=+process.argv[2]||500,skill=+(process.argv[3]??.7);
+const N=+process.argv[2]||500,skill=+(process.argv[3]??.7),pool=process.argv[4]||'picks';
 let won=0,turns=0,fights=0,opt=0,optn=0,ft={},died={},hpEnd=0,dead0=0;
-for(let r=0;r<N;r++){const S=G.newRun(r*7919+1);let guard=0;
+for(let r=0;r<N;r++){const S=G.newRun(r*7919+1,[],pool);let guard=0;
   while(!['won','lost'].includes(S.screen)){if(++guard>3000)throw Error('stuck '+S.screen);G.ev.length=0;
     if(S.screen==='map'||S.screen==='meet')G.enter();
     else if(S.screen==='camp'){if(S.hp<S.max*.6)G.camp('rest');else G.camp('sharpen',(S.deck.find(c=>!c.up)||S.deck[0]).id)}
     else if(S.screen==='reward'){if(S.reward.stamps)G.takeStamp(S.reward.stamps[0]);else{const c=S.reward.cards.map(p=>[p,G.unlocks(p).fresh.length]).sort((a,b)=>b[1]-a[1])[0];G.takeCard(c&&c[1]>1||S.deck.length<20?c[0]:null)}}
     else{const F=S.fight,id=F.boss?'BOSS'+S.ch:F.foe.id+S.ch;
       if(F.quiz){G.answer(Math.random()<.6?F.quiz.a:(F.quiz.a+1)%4);G.closeQuiz();if(F.over){fights++;(ft[id]??=[]).push(F.turn)}continue}
-      const keep=F.boss?new Set(G.K[F.boss].r[0].map(x=>x[0])):new Set();
+      const keep=F.boss?new Set(G.recipe(F.boss).map(x=>x[0])):new Set();
       let o=G.options();optn++;opt+=o.length;if(!o.length)dead0++;
       o=o.filter(()=>Math.random()<skill);
       if(F.boss)o=o.filter(x=>x.k===F.boss||!x.ids.some(i=>keep.has(F.hand.find(c=>c.id===i).p)));

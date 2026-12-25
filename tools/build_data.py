@@ -46,11 +46,24 @@ def word(k):
     ws=[w for w in W.get(k,[]) if len(w[1])<=4]
     own=[w for w in ws if [c for c in w[1] if not kana(c)]==[k] and w[2] in kun and w[0]<45]
     return (own or ws or [None])[0]
-MO={'院':['institution'],'経':['pass thru'],'更':['renew'],'回':['round','game'],'注':['pour','notes'],'活':['lively','living'],'兄':['elder brother'],'地':['ground','earth']}
+MO={k:v.split('/') for k,v in (x.split('=') for x in '''院=institution,経=pass thru,更=renew,回=round/revolve,注=pour/notes,活=lively/living,兄=elder brother,地=ground/earth,
+暗=darkness/shade,座=seat/sit,役=duty/role,等=equal/etc.,利=profit/benefit,権=authority/rights,果=fruit/carry out,質=quality/substance,側=side,去=gone/leave,払=pay,支=branch/support,彼=he,
+代=substitute/generation,安=cheap/peaceful,台=a stand,計=plan/measure,通=pass through/commute,急=hurry/sudden,正=correct,配=distribute,性=nature/gender,供=offer/accompany,労=labor/toil,
+連=take along/connect,組=assemble/unite,確=firm/confirm,頭=head,達=reach/attain,名=name,分=part/understand,後=behind/later,記=account/narrative,命=life/fate,可=can/passable,他=other,
+渡=cross/deliver,付=attach,折=fold/break,四=four,場=place,品=goods,員=member,昨=yesterday,度=degrees/time'''.replace('\n','').split(','))}
 def means(k):
     m=MO.get(k) or KD[k]['m'][:2]
     if not all(x in KD[k]['m'] for x in m): print('meaning not in KANJIDIC',k,m,KD[k]['m']); m=KD[k]['m'][:2]
     return m
+W2={l.split()[0]:l.split()[1] for l in(S/'words2.txt').read_text(encoding='utf8').splitlines() if l and l[0]!='#'}
+def word2(k,first):
+    """a second, different word, so a kanji can also be met as a boss"""
+    t=W2.get(k)
+    if t=='-': return None
+    ws=[w for w in W.get(k,[]) if w[1]!=first[1] and (w[1]==t if t else len(w[2])<=6)]
+    if t and not ws: print('no second word',k,t,[w[1] for w in W.get(k,[])][:12])
+    return ws[0] if ws else None
+gloss=lambda w:re.sub(r'\s*\(.*?\)\s*',' ',w[3][0]).strip() or w[3][0]
 num=lambda d:re.sub(r'(\.\d)\d+',r'\1',d)
 K={}; used=set()
 for lv in L:
@@ -67,9 +80,9 @@ for lv in L:
             for m in b['m']: assert any(m==x or m==x.split(' (')[0] or x.startswith(m) for x in KD[k]['m']),(k,m,KD[k]['m'])
             o['w']=[]
             for t in b['w']:
-                c=[w for w in W[k] if w[1]==t]; assert c,(k,t); o['w'].append([c[0][1],c[0][2],c[0][3][0]])
+                c=[w for w in W[k] if w[1]==t]; assert c,(k,t); alt=[r for r in c[0][4] if r!=c[0][2]]; o['w'].append([c[0][1],c[0][2],c[0][3][0]]+([alt] if alt else []))
             if k in REV and REV[k][1]: o['note']=REV[k][1]
-        else: o['w']=[[w[1],w[2],re.sub(r'\s*\(.*?\)\s*',' ',w[3][0]).strip() or w[3][0]]]
+        else: o['w']=[[x[1],x[2],gloss(x)]+([alt] if (alt:=[r for r in x[4] if r!=x[2]]) else []) for x in (w,word2(k,w)) if x]; o['allm']=KD[k]['m']
         assert KD[k]['strokes']==len(p),(k,'stroke count',KD[k]['strokes'],len(p))
         K[k]=o; used|={a for x in r for a,_ in x}
 # part pictures: the part's own drawing if KanjiVG has one, else its strokes inside a kanji

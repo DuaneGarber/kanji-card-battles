@@ -22,11 +22,11 @@ for(const k in D.kanji){const o=D.kanji[k],e=DI.kanji[k];
 ok([...L.boss].every(k=>D.kanji[k]?.l==='boss'),'a boss is missing');ok(Object.values(D.kanji).filter(o=>o.l==='boss').length===L.boss.length,'extra boss');
 // every boss question, many times: one right answer, and no wrong answer that is also true
 const hira=s=>s.replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
-G.newRun(5);for(const k of L.boss){G.S.fight={asked:[]};const seen=new Set();for(let i=0;i<150;i++){const z=G.makeQuiz(k),e=DI.kanji[k],wrong=z.opts.filter((_,j)=>j!==z.a);seen.add(z.kind);
+for(const pool in G.POOLS){G.newRun(5,[],pool);for(const k of G.POOLS[pool]){G.S.fight={asked:[]};const seen=new Set();for(let i=0;i<(pool==='picks'?150:60);i++){const z=G.makeQuiz(k),e=DI.kanji[k],wrong=z.opts.filter((_,j)=>j!==z.a);seen.add(z.kind);
   ok(z.opts.length===4&&new Set(z.opts).size===4&&z.a>=0,k+' options '+z.opts);
   if(z.kind==='mean')ok(wrong.every(w=>!w.split(', ').some(m=>e.m.includes(m))),k+' true meaning offered as wrong: '+wrong);
   else if(z.kind==='on')ok(e.on.includes(z.opts[z.a])&&wrong.every(w=>!e.on.includes(w)&&!e.kun.map(r=>r.split('.')[0]).includes(hira(w))),k+' true reading offered as wrong: '+wrong);
   else{const word=z.q.match(/read (.+)\?/)[1],es=DI.words[k].filter(x=>x[1]===word);ok(es.some(x=>x[2]===z.opts[z.a])&&wrong.every(w=>!es.some(x=>x[4].includes(w))),k+' word reading '+z.q+wrong)}}
-  if(process.argv[2]==='-v'){G.S.fight.asked=[];console.log(k,[...seen].map(()=>{const z=G.makeQuiz(k);return z.q+' '+z.opts.map((t,i)=>i===z.a?`[${t}]`:t).join(' / ')}).join(' | '))}}
+  if(process.argv[2]==='-v'){G.S.fight.asked=[];console.log(pool,k,[...seen].map(()=>{const z=G.makeQuiz(k);return z.q+' '+z.opts.map((t,i)=>i===z.a?`[${t}]`:t).join(' / ')}).join(' | '))}}}
 console.log(`${n} checks, ${bad.length} failed; ${Object.keys(D.kanji).length} kanji, ${Object.values(D.kanji).reduce((a,o)=>a+o.r.length,0)} recipes`);
 if(bad.length){console.log([...new Set(bad)].slice(0,40).join('\n'));process.exit(1)}

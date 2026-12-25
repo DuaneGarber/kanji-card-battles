@@ -22,7 +22,7 @@ button.go{background:var(--ink);color:#fff}button.go:not(:disabled):active,butto
 .bar{position:relative;height:24px;border-radius:8px;background:#4a403d;overflow:hidden;color:#fff;font-weight:700;font-size:14px;line-height:24px;text-align:center}
 .bar b{position:absolute;inset:0;transform-origin:left;background:#c4231d;transition:transform .35s}.bar span{position:relative}
 /* fight */
-.fight{display:grid;grid-template-rows:minmax(170px,1fr) auto auto auto;height:100%}
+.fight{display:grid;grid-template-rows:minmax(150px,1fr) auto auto auto auto;height:100%}
 .stage{position:relative;overflow:hidden;container-type:size}
 .land{position:absolute;inset:0;width:100%;height:100%}
 .who{position:absolute;bottom:5%;width:min(34vw,210px,58cqh);display:grid;justify-items:center}
@@ -176,3 +176,12 @@ button.go{box-shadow:0 4px 0 rgb(23 17 15/.35)}
 @media(max-width:420px){.offers{gap:7px}.offer{padding:9px 4px}.offer .fam .fi{display:none}}
 /* only a few stars move, to spare phone batteries */
 .stars circle:not(:nth-child(5n)){animation:none}
+/* first fight, levels, returning bosses */
+#coach{position:relative;z-index:2}#coach p{margin:0;background:#ffe27a;color:var(--ink);border-top:4px solid var(--ink);padding:7px max(12px,calc((100% - 960px)/2)) 12px;font-weight:700;font-size:15px;line-height:1.3;min-height:58px;display:grid;align-content:center;animation:nudge .3s}
+#coach p~*{display:none}.pulse{animation:pulse .7s ease-in-out infinite alternate}@keyframes pulse{to{background:#d8321f}}
+.offers.lv{grid-template-columns:repeat(2,minmax(0,1fr))}.offer.on{background:#ffe89c}.lv .offer{padding:12px 10px}.lv .offer b{font-size:20px}
+.kgrid .due{background:#ffe89c}
+@media(prefers-reduced-motion:reduce){#coach p,.pulse{animation:none}.pulse{outline:4px solid #ffe27a}}
+@media(max-height:700px) and (max-width:719px){#coach p{font-size:14px;min-height:46px;padding-block:4px 9px;border-top-width:3px}}
+@media(max-width:420px){.fxs{gap:3px}.fxs .chip{font-size:13px;padding:1px 6px 1px 4px;gap:2px;border-width:2px}.fxs .fi{width:14px;height:14px}}
+@media(max-height:700px) and (max-width:719px){#coach+.forge .say>b{font-size:16px}}
