@@ -32,7 +32,8 @@ def recs(k):
         if all(x[0] in P for x in g): out.append([(a,sorted(b)) for a,b in g])
     if k in REV: out=[REV[k][0]]
     for r in out: assert sorted(i for _,s in r for i in s)==list(range(len(p))),k
-    out.sort(key=lambda r:(len(r)!=3 if k in L['boss'] else 0,-len(r)))
+    # a boss is built from its most recognisable pieces: avoid splitting down to single strokes
+    out.sort(key=lambda r:(sum(a in '一亅丿八冫儿' for a,_ in r) if k in L['boss'] else 0,-len(r)))
     return out,p
 hira=lambda s:''.join(chr(ord(c)-96) if 'ァ'<=c<='ヶ' else c for c in s)
 kana=lambda c:'ぁ'<=c<='ヿ'
