@@ -32,7 +32,7 @@ def units(k):
     return U,paths
 def kvg_covers(k,mx=4):
     U,p=units(k); N=len(p); by=collections.defaultdict(list); out={}
-    for e,s in U:
+    for e,s in sorted(U,key=lambda x:(x[0],sorted(x[1]))):  # fixed order, so every build gives the same file
         if len(s)<N: by[min(s)].append((e,s))
     # exact cover, always filling the lowest unused stroke
     def go(used,acc):
