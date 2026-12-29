@@ -85,6 +85,16 @@ for lv in L:
         else: o['w']=[[x[1],x[2],gloss(x)]+([alt] if (alt:=[r for r in x[4] if r!=x[2]]) else []) for x in (w,word2(k,w)) if x]; o['allm']=KD[k]['m']
         assert KD[k]['strokes']==len(p),(k,'stroke count',KD[k]['strokes'],len(p))
         K[k]=o; used|={a for x in r for a,_ in x}
+# kanji that sit whole inside a bigger one (音 in 意): both datasets must show the small one as a component,
+# and the strokes left over must be exactly the parts added. o['g'] = [[small kanji, [[part, strokes], ...]], ...]
+for b,o in K.items():
+    g=[]
+    for c,x in verified(b)[0].items():
+        for i,(k,sk) in enumerate(x):
+            rest=x[:i]+x[i+1:]
+            if k in K and len(K[k]['s'])==len(sk) and rest and all(a in P for a,_ in rest) and not {'丿','亅','一'}&{a for a,_ in rest}: g.append([k,[[a,sorted(q)] for a,q in rest]])
+    g=[x for i,x in enumerate(g) if all(sorted(a for a,_ in x[1])!=sorted(a for a,_ in y[1]) or x[0]!=y[0] for y in g[:i])]
+    if g: o['g']=g; used|={a for _,x in g for a,_ in x}
 # part pictures: the part's own drawing if KanjiVG has one, else its strokes inside a kanji
 for c in list(P):
     if c not in used: print('unused part',c); del P[c]; continue
@@ -98,5 +108,6 @@ j=lambda d:'{\n'+',\n'.join(json.dumps(a,ensure_ascii=False)+':'+json.dumps(b,en
 js+=j(P)+',\n"kanji":'+j(K)+'};\nif(typeof module!=="undefined")module.exports=DATA;\n'
 (ROOT/'js/data.js').write_text(js,encoding='utf8')
 print(len(P),'parts',collections.Counter(o['l'] for o in K.values()),len(js)//1024,'KB')
+if '-g' in sys.argv: print(*(k+'+'+'+'.join(a for a,_ in x)+'='+b for b,o in K.items() for k,x in o.get('g',[])))
 if '-v' in sys.argv:
     for k,o in K.items(): print(k,'|'.join('+'.join(a for a,_ in r) for r in o['r']),','.join(o['m']),*[' '.join(w) for w in o['w']],sep='  ')

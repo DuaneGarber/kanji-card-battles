@@ -90,7 +90,7 @@ dl{margin:0;display:grid;gap:6px}dt{font-size:14px;color:#5d5653}dd{margin:0;fon
 .kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:6px;width:100%;text-align:left}.kgrid div{background:var(--soft);border-radius:8px;padding:4px 8px;font-size:14px;line-height:1.25}.kgrid b{font-size:22px;margin-right:6px}
 .how{text-align:left;display:grid;gap:8px;padding:0 0 0 22px;margin:0}
 a{color:#1b3bd1}
-@media(min-width:720px){.hand{--cols:8;gap:10px}.card .glyph{width:min(100%,74px)}.meet{gap:26px}.forge{grid-template-columns:112px minmax(0,1fr) auto}.sheet{width:112px;height:112px}.fusebtn{min-width:150px}}
+@media(min-width:720px){.hand{grid-template-columns:repeat(var(--wide,8),minmax(0,1fr));gap:10px}.card .glyph{width:min(100%,74px)}.meet{gap:26px}.forge{grid-template-columns:112px minmax(0,1fr) auto}.sheet{width:112px;height:112px}.fusebtn{min-width:150px}}
 @media(max-height:640px) and (max-width:719px){.card .glyph{width:44px}.sheet{width:76px;height:76px}.forge{grid-template-columns:76px minmax(0,1fr) auto;padding-block:5px}.card .nm{min-height:16px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}}
 .zone{display:block;font:700 15px/1.4 "Zen Maru Gothic",system-ui,sans-serif;margin-top:4px}
@@ -185,3 +185,22 @@ button.go{box-shadow:0 4px 0 rgb(23 17 15/.35)}
 @media(max-height:700px) and (max-width:719px){#coach p{font-size:14px;min-height:46px;padding-block:4px 9px;border-top-width:3px}}
 @media(max-width:420px){.fxs{gap:3px}.fxs .chip{font-size:13px;padding:1px 6px 1px 4px;gap:2px;border-width:2px}.fxs .fi{width:14px;height:14px}}
 @media(max-height:700px) and (max-width:719px){#coach+.forge .say>b{font-size:16px}}
+
+/* inkstone parts: dark, always there, washed out once used this turn */
+.card.stone{background:linear-gradient(#4b4350,#2b2530);border-color:#17110f;box-shadow:0 4px 0 rgb(0 0 0/.35),inset 0 0 0 2px #857a8c}
+.card.stone .pic{background:radial-gradient(circle at 50% 46%,#fffdf8 0 58%,transparent 59%)}
+.card.stone.sel{background:#ffe89c}.card.stone.tip{background:#ffd84d;box-shadow:0 0 0 4px #fff}.card.stone.spent{opacity:.42;box-shadow:none}
+/* labels that say something is there to find */
+#radar{position:absolute;left:max(12px,calc(50% - 440px));top:48px;display:grid;gap:5px;justify-items:start;z-index:2}
+#radar .chip{border:2px solid var(--ink);font-size:14px;font-weight:700;padding:2px 9px;border-radius:9px;color:var(--ink);background:#ffd84d;animation:pop .28s cubic-bezier(.2,1.4,.4,1)}#radar .gro{background:#bdeab6}
+.cheer{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);z-index:5;width:max-content;max-width:calc(100% - 16px);background:var(--fibre),#fffdf8;border:4px solid var(--ink);border-radius:16px;padding:8px 14px 10px;text-align:center;box-shadow:0 7px 0 rgb(23 17 15/.35)}
+.cheer .row{display:flex;align-items:center;justify-content:center;gap:5px}.cheer .row span{width:44px;flex:0 1 44px;min-width:0}.cheer .row .to{width:78px;flex-basis:78px}.cheer .glyph{display:block;width:100%;height:auto}.cheer i{font:900 18px/1 system-ui}
+.cheer>b{font:400 22px/1.2 "Dela Gothic One",Impact,sans-serif;color:#d8321f}
+/* learning a kanji */
+.learn .ps{display:flex;justify-content:center;gap:4px}.learn .ps span{width:32px;border:2px solid #cfc6b8;border-radius:7px;background:#fff}.learn .ps .glyph{display:block;width:100%;height:auto}.learn .ps .new{border-color:#d8321f;background:#ffe3dc}
+.learn.tri3{background:#fff6cf}
+@media(prefers-reduced-motion:reduce){#radar .chip{animation:none}}
+.learn .ps{width:100%;gap:3px}.learn .ps span{flex:0 1 32px;width:auto;min-width:0}
+.offer[data-stone] .mk{flex-wrap:nowrap;width:100%}.offer[data-stone] .mk .glyph{flex:0 1 30px;min-width:0;width:auto;height:auto;aspect-ratio:1}
+@media(max-width:379px){.offers{gap:6px}.offer{padding-inline:3px}.offer b{font-size:14px;letter-spacing:-.02em;overflow-wrap:anywhere}}
+@media(max-width:359px) and (max-height:600px){.hand{padding-top:10px;gap:5px}}

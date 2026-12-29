@@ -2,7 +2,7 @@
    Actions push plain events onto G.ev, and the UI animates them in order. */
 (function(root,DATA){
 const CHAPTERS=3;
-const STARTER=['日','日','月','木','目','口','口','田','力','女','子','寺','宀','心','氵','毎'];
+const STARTER=['土','寸','厶','氵','女','子','心','立','木','目','月','宀','毎','力'],STONE=['日','口'],STONES=4,TRIPLE=10,GROW=6,LEARN=6;
 const FAM={
   strike:{t:'+3 damage'},guard:{t:'+4 block'},flow:{t:'draw 1 card'},
   fire:{t:'2 burn'},life:{t:'heal 2'},voice:{t:'weaken 1'},plain:{t:'no extra effect'}};
@@ -15,6 +15,7 @@ const STAMPS={
   stick:{n:'Ink stick',t:'Get 1 extra ink on the first two turns of a fight.'},
   tea:{n:'Tea cup',t:'Heal 6 after every fight.'},
   scroll:{n:'Long scroll',t:'Hold 1 more card in your hand.'},
+  knife:{n:'Grafting knife',t:'Kanji you grow deal 7 more damage.'},
   fresh:{n:'Blank page',t:'A kanji you have not fused before in this fight deals 3 more damage.'}};
 // moves: a=attack g=guard b=blot (adds a dead card) c=charge (next attack doubled)
 const FOES={
@@ -45,8 +46,10 @@ const locked=k=>!S.beaten.includes(k)&&(poolId()==='picks'?K[k].l==='boss':S.bos
 const recipe=k=>K[k].l==='boss'?K[k].r[0]:K[k].r.reduce((a,b)=>b.length<a.length?b:a);
 const key=a=>[...a].sort().join('+');
 const REC={};for(const k in K)for(const r of K[k].r)(REC[key(r.map(x=>x[0]))]??=[]).push(k);
-const GLYPH=c=>c;
-const G={ev:[]};
+// GROW_TO[音]['心'] = [意]: kanji that become a bigger one when these parts are added
+const GROW_TO={};for(const b in K)for(const[k,x]of K[b].g||[])((GROW_TO[k]??={})[key(x.map(y=>y[0]))]??=[]).push(b);
+// difficulty per chapter: creature health and attack, boss attack and health. test/sim.js shows the effect.
+const G={ev:[],TUNE:{hp:[1,1.4,1.8],am:[2,2.35,2.65],boss:[1.6,2.05,2.45],bhp:[95,155,210]}};
 const say=(t,o={})=>G.ev.push({t,...o});
 let S=null;
 function rnd(){S.seed=(S.seed*1664525+1013904223)>>>0;let t=S.seed;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}
@@ -58,62 +61,81 @@ const route=c=>['fight','fight',...(CHAPTERS>1?['camp','elite']:['fight']),'boss
 
 /** avoid: bosses already beaten, used last. due: bosses whose question was missed, up to two return first. */
 function newRun(seed=(Math.random()*2**32)>>>0,avoid=[],pool='picks',due=[]){
-  S={v:2,pool,seed,nid:1,hp:70,max:70,deck:[],stamps:[],ch:0,node:0,screen:'map',bosses:[],beaten:[],foes:[],forged:{},stats:{turns:0,fused:0,right:0,asked:0}};
-  G.S=S;S.deck=STARTER.map(p=>card(p));
+  S={v:3,stone:[],lv:{},pool,seed,nid:1,hp:70,max:70,deck:[],stamps:[],ch:0,node:0,screen:'map',bosses:[],beaten:[],foes:[],forged:{},stats:{turns:0,fused:0,right:0,asked:0,triple:0,grown:0}};
+  G.S=S;S.deck=STARTER.map(p=>card(p));S.stone=STONE.map(p=>card(p));
   const all=POOLS[pool],back=shuffle(all.filter(k=>due.includes(k))).slice(0,2),rest=all.filter(k=>!back.includes(k)),fresh=rest.filter(k=>!avoid.includes(k)),old=rest.filter(k=>avoid.includes(k));
   const order=[...back,...shuffle(fresh),...shuffle(old)];
   S.bosses=order.slice(0,CHAPTERS).sort((a,b)=>K[a].s.length-K[b].s.length);
   S.foes=shuffle(Object.keys(FOES).filter(f=>!FOES[f].elite));S.elites=shuffle(Object.keys(FOES).filter(f=>FOES[f].elite));
   return S}
 /* The first published version had one chapter of four stops. Fit those saves to the longer run. */
-function upgrade(s){if(s.v>=2)return s;s.v=2;const more=ALLB.filter(k=>!s.bosses.includes(k));
-  while(s.bosses.length<CHAPTERS)s.bosses.push(more.splice(Math.floor(Math.random()*more.length),1)[0]);
-  if(s.node===3)s.node=4;return s}
+function upgrade(s){if(s.v>=3)return s;
+  if(!(s.v>=2)){s.v=2;const more=ALLB.filter(k=>!s.bosses.includes(k));
+    while(s.bosses.length<CHAPTERS)s.bosses.push(more.splice(Math.floor(Math.random()*more.length),1)[0]);
+    if(s.node===3)s.node=4}
+  // version 3 added the inkstone, learned kanji and growing. Older runs get what they would have earned by now.
+  s.v=3;s.lv={};s.stats.triple=s.stats.grown=0;s.stone=[...STONE,'土','氵'].slice(0,Math.min(STONES,2+s.ch+(s.node>3?1:0))).map(p=>({id:s.nid++,p}));
+  if(s.fight){s.fight.used=[];s.fight.sheet=null}
+  if(s.reward&&s.reward.cards){delete s.reward.cards;s.reward.kanji='new'}return s}
 const nodeType=()=>route(S.ch)[S.node];
 const known=k=>!locked(k)||!!(S.fight&&S.fight.boss===k);
 
 function startFight(){
-  const t=nodeType(),boss=t==='boss'?S.bosses[S.ch]:null,mul=[1,1.22,1.42][S.ch],am=[2,2.2,2.45][S.ch];
+  const t=nodeType(),boss=t==='boss'?S.bosses[S.ch]:null,T=G.TUNE,mul=T.hp[S.ch],am=(boss?T.boss:T.am)[S.ch];
   let id,f;
-  if(boss){id='boss';f={n:'Unread kanji',hp:[115,150,185][S.ch],m:BOSSMOVES[S.ch%3]}}
+  if(boss){id='boss';f={n:'Unread kanji',hp:T.bhp[S.ch],m:BOSSMOVES[S.ch%3]}}
   else{id=t==='elite'?S.elites[S.ch%S.elites.length]:S.foes[(S.ch*2+S.node)%S.foes.length];f=FOES[id]}
   const hp=boss?f.hp:Math.round(f.hp*mul*(1+S.node*.06));
   const F=S.fight={boss,foe:{id,n:f.n,hp,max:hp,block:0,burn:0,weak:0,charge:false,am,m:f.m,i:0},
-    draw:shuffle(S.deck.map(c=>({...c}))),hand:[],disc:[],block:has('weight')?10:0,ink:3,rinse:0,turn:0,first:true,made:[],hints:3,builds:0,quiz:null,asked:[],over:null};
+    draw:shuffle(S.deck.map(c=>({...c}))),hand:[],disc:[],block:has('weight')?10:0,ink:3,used:[],sheet:null,dry:0,rinse:0,turn:0,first:true,made:[],hints:3,builds:0,quiz:null,asked:[],over:null};
   if(boss){ // the boss's own parts join the deck for this fight, never all buried at the bottom
     const ps=recipe(boss).map(x=>card(x[0],{b:1}));
     for(const c of ps)F.draw.splice(F.draw.length-ri(Math.min(13,F.draw.length)),0,c)}
   S.screen='fight';turnStart();return F}
 function drawOne(){const F=S.fight;if(!F.draw.length){if(!F.disc.length)return false;F.draw=shuffle(F.disc);F.disc=[];say('shuffle')}
   const c=F.draw.pop();F.hand.push(c);say('draw',{id:c.id});return true}
-const handSize=()=>7+(has('scroll')?1:0);
+const handSize=()=>5+(has('scroll')?1:0);
 function turnStart(){const F=S.fight;F.turn++;S.stats.turns++;if(F.turn>1)F.block=0;
-  F.ink=3+(has('stick')&&F.turn<=2?1:0);F.rinse=has('pot')?2:1;F.first=true;F.blk=0;
-  const kept=F.hand.length;while(F.hand.length<handSize()&&drawOne());if(F.hand.length>kept)helpHand(kept);say('turn',{n:F.turn})}
+  F.ink=3+(has('stick')&&F.turn<=2?1:0);F.rinse=has('pot')?2:1;F.first=true;F.used=[];F.sheet=null;
+  const kept=F.hand.length;while(F.hand.length<handSize()&&drawOne());if(F.hand.length>kept){helpHand(kept);helpTriple(kept)}say('turn',{n:F.turn})}
 /* If nothing in hand fuses, trade one card drawn this turn for one from the deck that does. */
 function helpHand(kept){const F=S.fight;if(options().length)return;
   for(let h=F.hand.length-1;h>=kept;h--){const old=F.hand[h];if(old.b)continue;for(let i=F.draw.length-1;i>=0;i--){const c=F.draw[i];F.hand[h]=c;
     if(c.p!=='blot'&&options().length){F.draw[i]=old;return}}F.hand[h]=old}}
+/* Finding a three-part kanji is the best move in the game, so it should not depend on luck for long: after a turn
+   without one, trade a drawn card or two for the missing parts. It never says that it did, or which kanji it is. */
+function helpTriple(kept){const F=S.fight,has3=()=>options().some(o=>o.ids.length>2);if(has3()){F.dry=0;return}
+  if(F.dry++<1)return;const own={};avail().forEach(c=>own[c.p]=(own[c.p]||0)+1);
+  const all=[];for(const k in K)if(known(k))for(const r of K[k].r)if(r.length>2){const n={},lack=r.map(x=>x[0]).filter(p=>(n[p]=(n[p]||0)+1)>(own[p]||0));if(lack.length<3)all.push([r.map(x=>x[0]),lack])}
+  for(const[ps,lack]of shuffle(all)){const from=[],n={};for(const p of lack){const i=F.draw.findIndex((c,j)=>c.p===p&&!from.includes(j)&&!c.b);if(i<0)break;from.push(i)}if(from.length<lack.length)continue;
+    ps.forEach(p=>n[p]=(n[p]||0)+1);lack.forEach(p=>n[p]--);S.stone.forEach(c=>n[c.p]>0&&n[c.p]--);
+    const out=[];F.hand.forEach((c,i)=>{if(n[c.p]>0)n[c.p]--;else if(i>=kept&&!c.b)out.push(i)});if(out.length<from.length)continue;
+    from.forEach((d,i)=>{const h=out[i],t=F.hand[h];F.hand[h]=F.draw[d];F.draw[d]=t});F.dry=0;return}}
 const intent=()=>{const e=S.fight.foe,[k,n]=e.m[e.i%e.m.length];
   if(k!=='a')return{k,n:k==='g'?Math.round(n*e.am):n};
   return{k,n:Math.max(1,Math.round(n*e.am*(e.charge?2:1)*(e.weak>0?.7:1)))}};
-const cards=ids=>ids.map(i=>S.fight.hand.find(c=>c.id===i)).filter(Boolean);
-/** kanji these cards make: {ok:[...]} usable now, {later:[...]} real but still an unmet boss */
-function match(ids){const cs=cards(ids);if(cs.length<2||cs.some(c=>c.p==='blot'))return{ok:[],later:[]};
-  const l=REC[key(cs.map(c=>c.p))]||[];return{ok:l.filter(known),later:l.filter(k=>!known(k))}}
-function preview(k,ids){const F=S.fight,cs=cards(ids),fam={};cs.forEach(c=>{const f=P[c.p].f;fam[f]=(fam[f]||0)+1});
-  let d=K[k].s.length+(cs.length-2)*4+(fam.strike||0)*3+cs.reduce((a,c)=>a+(c.up?4:0),0);
+/** everything that can be fused right now: the hand, and the inkstone parts not used this turn */
+const avail=()=>[...S.stone.filter(c=>!S.fight.used.includes(c.id)),...S.fight.hand];
+const cards=ids=>{const a=avail();return ids.map(i=>a.find(c=>c.id===i)).filter(Boolean)};
+/** kanji these cards make: ok = fuse them now, grow = add them to the kanji on the sheet, later = still an unmet boss */
+function match(ids){const F=S.fight,cs=cards(ids),no={ok:[],grow:[],later:[]};if(!cs.length||cs.some(c=>c.p==='blot'))return no;
+  const q=key(cs.map(c=>c.p)),l=cs.length>1&&REC[q]||[];
+  return{ok:l.filter(known),later:l.filter(k=>!known(k)),grow:(F.sheet&&GROW_TO[F.sheet]?.[q]||[]).filter(known)}}
+/** free: three-part kanji and growing cost no ink */
+function preview(k,ids,grow){const F=S.fight,cs=cards(ids),fam={},tri=!grow&&cs.length>2;cs.forEach(c=>{const f=P[c.p].f;fam[f]=(fam[f]||0)+1});
+  let d=K[k].s.length+(tri?TRIPLE+(cs.length-3)*4:0)+(grow?GROW:0)+(fam.strike||0)*3+cs.reduce((a,c)=>a+(c.up?4:0),0)+(S.lv[k]||0)*LEARN;
   if(F.boss===k)d=d*2+12;
-  if(has('seal')&&F.first)d+=5;if(has('brush')&&cs.length>2)d+=6;if(has('fresh')&&!F.made.includes(k))d+=3;
-  return{dmg:d,block:(fam.guard||0)*4,draw:fam.flow||0,burn:fam.fire?fam.fire*2+(has('lamp')?1:0):0,heal:(fam.life||0)*2,weak:fam.voice||0}}
-function spend(ids){const F=S.fight,cs=cards(ids);F.hand=F.hand.filter(c=>!ids.includes(c.id));F.disc.push(...cs.filter(c=>c.p!=='blot'))}
+  if(has('seal')&&F.first)d+=5;if(has('brush')&&tri)d+=6;if(has('knife')&&grow)d+=7;if(has('fresh')&&!F.made.includes(k))d+=3;
+  return{dmg:d,block:(fam.guard||0)*4,draw:(fam.flow||0)+(tri?1:0),burn:fam.fire?fam.fire*2+(has('lamp')?1:0):0,heal:(fam.life||0)*2,weak:fam.voice||0,free:!!(tri||grow),tri}}
+function spend(ids){const F=S.fight,cs=cards(ids);F.used.push(...ids.filter(i=>S.stone.some(c=>c.id===i)));F.hand=F.hand.filter(c=>!ids.includes(c.id));F.disc.push(...cs.filter(c=>c.p!=='blot'&&!S.stone.includes(c)))}
 function hurtFoe(n,how){const F=S.fight,e=F.foe,b=how==='burn'?0:Math.min(e.block,n);e.block-=b;let d=n-b;
   if(F.boss&&how!=='boss'&&e.hp-d<1)d=Math.max(0,e.hp-1),say('sealed');
   e.hp=Math.max(0,e.hp-d);say('hit',{n:d,b,how});if(e.hp<=0)win()}
-function fuse(ids,k){const F=S.fight;if(F.over||F.quiz||F.ink<1||!match(ids).ok.includes(k))return false;
-  const v=preview(k,ids),ps=cards(ids).map(c=>c.p);F.ink--;spend(ids);F.first=false;
+function fuse(ids,k,grow=false){const F=S.fight;if(F.over||F.quiz||!match(ids)[grow?'grow':'ok'].includes(k))return false;
+  const v=preview(k,ids,grow),ps=cards(ids).map(c=>c.p),from=grow?F.sheet:null;if(!v.free&&F.ink<1)return false;
+  if(v.free)S.stats[grow?'grown':'triple']++;else F.ink--;spend(ids);F.first=false;F.sheet=F.boss===k?null:k;
   if(!F.made.includes(k))F.made.push(k);S.forged[k]=(S.forged[k]||0)+1;S.stats.fused++;
-  say('fuse',{k,ps,v});
+  say('fuse',{k,ps,v,from});
   if(v.block)F.block+=v.block,say('block',{n:v.block});
   if(v.heal)heal(v.heal);
   if(v.weak)F.foe.weak=Math.min(3,F.foe.weak+v.weak),say('weak',{n:v.weak});
@@ -155,16 +177,19 @@ function closeQuiz(){const F=S.fight,z=F.quiz;if(!z||z.pick===null)return;F.quiz
   if(ok)heal(4);hurtFoe(z.dmg+(ok?BONUS:0),'boss')}
 function guard(id){const F=S.fight,c=F.hand.find(c=>c.id===id);if(!c||F.over||F.quiz||F.ink<1)return false;
   F.ink--;spend([id]);const n=c.p==='blot'?2:5;F.block+=n;say('block',{n});return true}
-function rinse(ids){const F=S.fight;if(F.over||F.quiz||F.rinse<1||!ids.length)return false;F.rinse--;const n=cards(ids).length;spend(ids);say('rinse',{n});
+function rinse(ids){const F=S.fight;if(F.over||F.quiz||F.rinse<1||!ids.length)return false;ids=ids.filter(i=>F.hand.some(c=>c.id===i));if(!ids.length)return false;F.rinse--;const n=ids.length;spend(ids);say('rinse',{n});
   for(let i=0;i<n;i++)drawOne();return true}
 /** every fusion the current hand allows */
-function options(){const F=S.fight,cnt={},out=[];F.hand.forEach(c=>(cnt[c.p]??=[]).push(c));
+function options(){const F=S.fight,cnt={},out=[];avail().forEach(c=>(cnt[c.p]??=[]).push(c));
   for(const k in K)if(known(k))for(const r of K[k].r){const c={},ids=[];let ok=true;
     for(const[p]of r){const n=c[p]=(c[p]||0)+1;const x=cnt[p]&&cnt[p][n-1];if(!x){ok=false;break}ids.push(x.id)}
     if(ok)out.push({k,ids})}
+  for(const q in GROW_TO[F.sheet]||{}){const n={},ids=q.split('+').map(p=>cnt[p]?.[(n[p]=(n[p]||0)+1)-1]?.id);if(ids.every(Boolean))for(const k of GROW_TO[F.sheet][q])if(known(k))out.push({k,ids,grow:true})}
   return out}
+/** what the hand hides, without saying which kanji it is */
+const radar=()=>{const o=options();return{tri:new Set(o.filter(x=>!x.grow&&x.ids.length>2).map(x=>x.k)).size,grow:new Set(o.filter(x=>x.grow).map(x=>x.k)).size}};
 /** skip = the kanji already hinted, so a new hint is always a different one */
-function hint(skip){const F=S.fight;if(F.hints<1)return null;const o=options().filter(x=>x.k!==skip);if(!o.length)return null;F.hints--;
+function hint(skip){const F=S.fight;if(F.hints<1)return null;const o=options().filter(x=>x.k!==skip&&(F.ink||x.grow||x.ids.length>2));if(!o.length)return null;F.hints--;
   return o.find(x=>x.k===F.boss)||pick(o)}
 function endTurn(){const F=S.fight,e=F.foe;if(F.over||F.quiz)return;say('foeturn');
   if(e.burn){const b=e.burn;hurtFoe(b,'burn');e.burn=Math.floor(b/2);if(F.over)return}
@@ -177,21 +202,32 @@ function endTurn(){const F=S.fight,e=F.foe;if(F.over||F.quiz)return;say('foeturn
   if(e.weak)e.weak--;e.i++;turnStart()}
 function win(){const F=S.fight;F.over='win';if(has('tea'))heal(6);say('win');
   if(F.boss){S.beaten.push(F.boss);S.max+=10;heal(Math.round(S.max*.5))}
-  S.reward={cards:offer(),stamps:(F.boss&&S.ch<CHAPTERS-1)||F.foe.id in FOES&&FOES[F.foe.id].elite?shuffle(Object.keys(STAMPS).filter(s=>!has(s))).slice(0,3):null,boss:F.boss};
+  S.reward={kanji:offer(),stone:S.stone.length<STONES&&FOES[F.foe.id]?.elite?stoneOffer():null,stamps:(F.boss&&S.ch<CHAPTERS-1)||F.foe.id in FOES&&FOES[F.foe.id].elite?shuffle(Object.keys(STAMPS).filter(s=>!has(s))).slice(0,3):null,boss:F.boss};
   S.screen=F.boss&&S.ch===CHAPTERS-1?'won':'reward'}
-/** kanji the deck could make if p were added */
-function unlocks(p,deck=S.deck){const c={};deck.forEach(x=>c[x.p]=(c[x.p]||0)+1);
-  const can=(k,c)=>K[k].r.some(r=>{const n={};return r.every(([q])=>(n[q]=(n[q]||0)+1)<=(c[q]||0))});
-  const d={...c,[p]:(c[p]||0)+1};const uses=(P[p].k||[]).filter(k=>!locked(k)&&can(k,d));
-  return{fresh:uses.filter(k=>!can(k,c)),all:uses}}
-function offer(){const pool=Object.keys(P).filter(p=>P[p].k.some(k=>!locked(k)));const w=pool.map(p=>{const u=unlocks(p);return[p,u.fresh.length*3+u.all.length*(u.fresh.length?1:.4)]}).filter(x=>x[1]>0);
-  const out=[];while(out.length<3&&w.length){let t=rnd()*w.reduce((a,x)=>a+Math.min(x[1],12),0),i=0;while(i<w.length-1&&(t-=Math.min(w[i][1],12))>0)i++;out.push(w.splice(i,1)[0][0])}return out}
-function takeCard(p){if(p){S.deck.push(card(p))}else heal(6);S.reward.cards=null;next()}
+const count=(...l)=>{const c={};l.flat().forEach(x=>c[x.p]=(c[x.p]||0)+1);return c};
+const lacks=(r,c)=>{const n={};return r.filter(p=>(n[p]=(n[p]||0)+1)>(c[p]||0))};
+/** kanji these parts can make */
+const makes=c=>Object.keys(K).filter(k=>!locked(k)&&K[k].r.some(r=>!lacks(r.map(x=>x[0]),c).length));
+/** Three kanji to learn. Each brings the parts you lack for it, at most two, and hits harder from then on.
+    At least one has three parts if any can be offered. */
+function offer(){const c=count(S.deck,S.stone),w=[];const lvl=S.pool==='n5'?['n5','n4']:S.pool==='n4'?['n4','n5']:['n3','n4','boss'];
+  for(const k in K){if(locked(k)||S.lv[k]>1)continue;let b=null;for(const r of K[k].r){const ps=r.map(x=>x[0]),add=lacks(ps,c);if(add.length>(ps.length>2?2:1))continue;
+      const x=(ps.length>2?5:2)*[1,1.4,.35][add.length];if(!b||x>b.x)b={k,ps,add,x}}
+    if(b){b.x*=lvl.includes(K[k].l)?1:.45;if(GROW_TO[k])b.x*=1.4;w.push(b)}}
+  const out=[],take=l=>{let t=rnd()*l.reduce((a,x)=>a+x.x,0),i=0;while(i<l.length-1&&(t-=l[i].x)>0)i++;const g=l[i];w.splice(w.indexOf(g),1);out.push({k:g.k,ps:g.ps,add:g.add})};
+  const tri=w.filter(x=>x.ps.length>2);if(tri.length)take(tri);while(out.length<3&&w.length)take(w);return shuffle(out)}
+function takeKanji(k){const o=S.reward.kanji&&S.reward.kanji.find(x=>x.k===k);if(k&&!o)return;if(o){o.add.forEach(p=>S.deck.push(card(p)));S.lv[k]=(S.lv[k]||0)+1}else heal(6);S.reward.kanji=null;next()}
+/** three deck cards worth having every turn, by how many of the deck's kanji use them */
+function stoneOffer(){const c=count(S.deck,S.stone),on=S.stone.map(x=>x.p),m=makes(c),use=p=>m.filter(k=>P[p].k.includes(k)).length;
+  return shuffle([...new Set(S.deck.map(x=>x.p))].filter(p=>!on.includes(p))).sort((a,b)=>use(b)-use(a)).slice(0,5).sort(()=>rnd()-.5).slice(0,3)}
+/** kanji a part makes with the deck, shown when choosing an inkstone part */
+const uses=p=>makes(count(S.deck,S.stone)).filter(k=>P[p].k.includes(k));
+function takeStone(p){const i=S.deck.findIndex(c=>c.p===p&&c.up),j=i<0?S.deck.findIndex(c=>c.p===p):i;if(j<0)return;S.stone.push(S.deck.splice(j,1)[0]);S.reward.stone=null;next()}
 function takeStamp(s){S.stamps.push(s);S.reward.stamps=null;next()}
-function next(){if(S.reward&&(S.reward.cards||S.reward.stamps))return;S.reward=null;S.fight=null;S.node++;if(S.node>=route(S.ch).length){S.node=0;S.ch++}S.screen='map'}
+function next(){const w=S.reward;if(w&&(w.kanji||w.stamps||w.stone))return;S.reward=null;S.fight=null;S.node++;if(S.node>=route(S.ch).length){S.node=0;S.ch++}S.screen='map'}
 function enter(){const t=nodeType();if(t==='camp')S.screen='camp';else if(t==='boss'&&S.screen!=='meet')S.screen='meet';else startFight()}
 function camp(what,id){if(what==='rest')heal(Math.round(S.max*.35));const i=S.deck.findIndex(c=>c.id===id);
   if(what==='sharpen'){if(i<0)return;S.deck[i].up=1}if(what==='erase'){if(i<0||S.deck.length<=10)return;S.deck.splice(i,1)}next()}
-Object.assign(G,{POOLS,poolId,recipe,CHAPTERS,FAM,STAMPS,FOES,K,P,REC,ALLB,BONUS,key,newRun,load(s){S=G.S=s&&upgrade(s)},route,nodeType,enter,startFight,intent,match,preview,fuse,guard,rinse,options,hint,endTurn,answer,closeQuiz,makeQuiz,unlocks,takeCard,takeStamp,camp,handSize,near});
+Object.assign(G,{POOLS,poolId,recipe,CHAPTERS,FAM,STAMPS,FOES,K,P,REC,ALLB,BONUS,key,newRun,load(s){S=G.S=s&&upgrade(s);if(S&&S.reward&&S.reward.kanji==='new')S.reward.kanji=offer()},route,nodeType,enter,startFight,intent,match,preview,fuse,guard,rinse,options,hint,endTurn,answer,closeQuiz,makeQuiz,avail,radar,uses,GROW_TO,TRIPLE,LEARN,takeKanji,takeStone,takeStamp,camp,handSize,near});
 root.G=G;if(typeof module!=='undefined')module.exports=G;
 })(typeof window!=='undefined'?window:globalThis,typeof DATA!=='undefined'?DATA:require('./data.js'));
