@@ -94,6 +94,7 @@ for b,o in K.items():
             rest=x[:i]+x[i+1:]
             if k in K and len(K[k]['s'])==len(sk) and rest and all(a in P for a,_ in rest) and not {'丿','亅','一'}&{a for a,_ in rest}: g.append([k,[[a,sorted(q)] for a,q in rest]])
     g=[x for i,x in enumerate(g) if all(sorted(a for a,_ in x[1])!=sorted(a for a,_ in y[1]) or x[0]!=y[0] for y in g[:i])]
+    g.sort(key=lambda x:(x[0],len(x[1]),str(x[1])))
     if g: o['g']=g; used|={a for _,x in g for a,_ in x}
 # part pictures: the part's own drawing if KanjiVG has one, else its strokes inside a kanji
 for c in list(P):
